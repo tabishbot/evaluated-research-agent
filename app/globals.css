@@ -24,3 +24,54 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Prose overrides for dark theme markdown rendering */
+@layer components {
+  .prose.prose-invert {
+    --tw-prose-body: hsl(var(--foreground));
+    --tw-prose-headings: hsl(var(--foreground));
+    --tw-prose-links: hsl(var(--primary));
+    --tw-prose-bold: hsl(var(--foreground));
+    --tw-prose-code: hsl(var(--primary));
+    --tw-prose-pre-bg: hsl(var(--background));
+    --tw-prose-pre-code: hsl(var(--foreground));
+    --tw-prose-quotes: hsl(var(--muted-foreground));
+    --tw-prose-hr: hsl(var(--border));
+    --tw-prose-th-borders: hsl(var(--border));
+    --tw-prose-td-borders: hsl(var(--border));
+  }
+
+  .prose pre {
+    @apply rounded-lg border border-border bg-background/50 overflow-x-auto;
+  }
+
+  .prose code:not(pre code) {
+    @apply rounded px-1.5 py-0.5 bg-muted text-sm font-mono;
+  }
+
+  .prose code:not(pre code)::before,
+  .prose code:not(pre code)::after {
+    content: '' !important;
+  }
+
+  .prose table {
+    @apply border-collapse text-sm;
+  }
+
+  .prose th,
+  .prose td {
+    @apply border border-border px-3 py-1.5;
+  }
+
+  .prose th {
+    @apply bg-muted/50 font-semibold;
+  }
+
+  .prose a {
+    @apply text-primary hover:underline;
+  }
+
+  .prose blockquote {
+    @apply border-l-2 border-primary/50;
+  }
+}

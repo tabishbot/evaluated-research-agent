@@ -3,16 +3,18 @@
 import { useChat } from 'ai/react';
 import { useRef, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 export default function ChatPage() {
   const { messages, input, handleInputChange, handleSubmit, isLoading, error } =
     useChat({
       api: '/api/chat',
+      maxSteps: 3, // Allow the client to handle multi-step tool calls
     });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const [showError, setShowError] = useState<string | null>(null);
   const [user, setUser] = useState<{ email?: string } | null>(null);
   const [showMenu, setShowMenu] = useState(false);
 
@@ -37,15 +39,6 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Show error toast
-  useEffect(() => {
-    if (error) {
-      setShowError(error.message || 'Something went wrong. Please try again.');
-      const timer = setTimeout(() => setShowError(null), 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [error]);
-
   // Auto-resize textarea
   function handleTextareaChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
     handleInputChange(e);
@@ -65,6 +58,11 @@ export default function ChatPage() {
       }
     }
   }
+
+  // Filter messages: only show user and assistant messages with content
+  const visibleMessages = messages.filter(
+    (m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim()
+  );
 
   return (
     <div className="flex h-screen flex-col">
@@ -105,7 +103,7 @@ export default function ChatPage() {
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 py-6">
         <div className="mx-auto max-w-3xl space-y-6">
-          {messages.length === 0 && (
+          {visibleMessages.length === 0 && !error && (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <h2 className="text-2xl font-semibold mb-2">AI Research Agent</h2>
               <p className="text-muted-foreground max-w-md">
@@ -137,35 +135,54 @@ export default function ChatPage() {
             </div>
           )}
 
-          {messages.map((message) => (
+          {visibleMessages.map((message) => (
             <div
               key={message.id}
               className={`flex ${
                 message.role === 'user' ? 'justify-end' : 'justify-start'
               }`}
             >
-              <div
-                className={`relative group max-w-[85%] rounded-2xl px-4 py-3 ${
-                  message.role === 'user'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-card border border-border'
-                }`}
-              >
-                {message.role === 'assistant' ? (
-                  <>
+              <div className="max-w-[85%]">
+                <div
+                  className={`rounded-2xl px-4 py-3 ${
+                    message.role === 'user'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-card border border-border'
+                  }`}
+                >
+                  {message.role === 'assistant' ? (
                     <div className="prose prose-invert prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-                      <MessageContent content={message.content} />
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {message.content}
+                      </ReactMarkdown>
                     </div>
-                    <CopyButton text={message.content} />
-                  </>
-                ) : (
-                  <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+                  ) : (
+                    <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+                  )}
+                </div>
+                {/* Copy button — outside the message, bottom-left, always visible */}
+                {message.role === 'assistant' && (
+                  <CopyButton text={message.content} />
                 )}
               </div>
             </div>
           ))}
 
-          {isLoading && messages[messages.length - 1]?.role === 'user' && (
+          {/* Inline error message (shown as a chat message) */}
+          {error && (
+            <div className="flex justify-start">
+              <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-red-500/10 border border-red-500/30">
+                <p className="text-sm text-red-400">
+                  {error.message?.includes('rate')
+                    ? 'You\'ve hit the rate limit. Please wait a moment before sending another message.'
+                    : error.message || 'Something went wrong. Please try again.'}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Loading indicator */}
+          {isLoading && (
             <div className="flex justify-start">
               <div className="bg-card border border-border rounded-2xl px-4 py-3">
                 <div className="flex gap-1">
@@ -180,13 +197,6 @@ export default function ChatPage() {
           <div ref={messagesEndRef} />
         </div>
       </div>
-
-      {/* Error Toast */}
-      {showError && (
-        <div className="fixed top-4 right-4 z-50 max-w-sm rounded-lg bg-red-500/10 border border-red-500/20 p-3 text-sm text-red-400">
-          {showError}
-        </div>
-      )}
 
       {/* Input */}
       <div className="border-t border-border px-4 py-4">
@@ -221,7 +231,7 @@ export default function ChatPage() {
 }
 
 /**
- * Copy button that appears on hover for assistant messages.
+ * Copy button — sits below the message, bottom-left, always visible.
  */
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -235,52 +245,10 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       onClick={handleCopy}
-      className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity rounded-md bg-background/80 px-2 py-1 text-xs text-muted-foreground hover:text-foreground border border-border"
+      className="mt-1 ml-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
       title="Copy response"
     >
-      {copied ? 'Copied!' : 'Copy'}
+      {copied ? '✓ Copied' : 'Copy'}
     </button>
-  );
-}
-
-/**
- * Renders markdown-like content for assistant messages.
- * Handles code blocks, headers, bold, italic, lists, and links.
- */
-function MessageContent({ content }: { content: string }) {
-  // Split by code blocks
-  const parts = content.split(/(```[\s\S]*?```)/g);
-
-  return (
-    <>
-      {parts.map((part, i) => {
-        if (part.startsWith('```') && part.endsWith('```')) {
-          const lines = part.slice(3, -3).split('\n');
-          const language = lines[0]?.trim() || '';
-          const code = language
-            ? lines.slice(1).join('\n')
-            : lines.join('\n');
-          return (
-            <pre
-              key={i}
-              className="rounded-lg bg-background/50 border border-border p-3 overflow-x-auto my-3"
-            >
-              {language && (
-                <div className="text-xs text-muted-foreground mb-2 font-mono">
-                  {language}
-                </div>
-              )}
-              <code className="text-sm font-mono">{code}</code>
-            </pre>
-          );
-        }
-        // For non-code text, render with line breaks preserved
-        return (
-          <span key={i} className="whitespace-pre-wrap break-words">
-            {part}
-          </span>
-        );
-      })}
-    </>
   );
 }
