@@ -47,7 +47,7 @@ export async function POST(req: Request) {
       temperature: 0.7,
       abortSignal: AbortSignal.timeout(25000), // 25s timeout
       onError: (error) => {
-        console.error('[api/chat] Stream error:', JSON.stringify(error));
+        console.error('[api/chat] Stream error:', JSON.stringify(error, null, 2));
       },
     });
 

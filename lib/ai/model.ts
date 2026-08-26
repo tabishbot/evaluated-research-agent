@@ -2,12 +2,11 @@ import { google } from '@ai-sdk/google';
 
 /**
  * Primary model for chat responses.
- * Using gemini-2.5-flash (current stable model on free tier).
+ * gemini-1.5-flash is stable and available on free tier.
  */
-export const chatModel = google('gemini-2.5-flash-preview-05-20');
+export const chatModel = google('gemini-1.5-flash');
 
 /**
- * Model for evaluation/judging (same model, different usage).
- * Used for async scoring — not user-facing.
+ * Model for evaluation/judging.
  */
-export const evalModel = google('gemini-2.5-flash-preview-05-20');
+export const evalModel = google('gemini-1.5-flash');
