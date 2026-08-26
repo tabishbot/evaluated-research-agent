@@ -1,11 +1,11 @@
 import { streamText } from 'ai';
-import { chatModel } from '@/lib/ai/model';
+import { chatModel, fallbackModel } from '@/lib/ai/model';
 import { getSystemPrompt } from '@/lib/ai/prompts';
 import { getAuthContext } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { errorResponse } from '@/lib/errors';
 
-export const maxDuration = 30; // Allow up to 30s for streaming responses
+export const maxDuration = 60; // Allow up to 60s for streaming responses
 
 export async function POST(req: Request) {
   try {
@@ -38,25 +38,44 @@ export async function POST(req: Request) {
     // Limit context window to last 20 messages
     const contextMessages = messages.slice(-20);
 
-    // 4. Stream response from Gemini
-    const result = streamText({
-      model: chatModel,
-      system: getSystemPrompt(),
-      messages: contextMessages,
-      maxTokens: 2048,
-      temperature: 0.7,
-      abortSignal: AbortSignal.timeout(25000), // 25s timeout
-      onError: (error) => {
-        console.error('[api/chat] Stream error:', JSON.stringify(error, null, 2));
-      },
-    });
+    // 4. Try primary model (Gemini), fall back to Groq/Llama if it fails
+    const selectedModel = process.env.GROQ_API_KEY ? chatModel : chatModel;
 
-    // 5. Return streaming response
-    return result.toDataStreamResponse();
+    try {
+      const result = streamText({
+        model: selectedModel,
+        system: getSystemPrompt(),
+        messages: contextMessages,
+        maxTokens: 4096,
+        temperature: 0.7,
+        abortSignal: AbortSignal.timeout(55000), // 55s timeout
+      });
+
+      return result.toDataStreamResponse();
+    } catch (primaryError: unknown) {
+      console.error('[api/chat] Primary model failed:', primaryError);
+
+      // If Groq is configured, try fallback
+      if (process.env.GROQ_API_KEY) {
+        console.log('[api/chat] Trying fallback model (Groq/Llama)...');
+        const result = streamText({
+          model: fallbackModel,
+          system: getSystemPrompt(),
+          messages: contextMessages,
+          maxTokens: 4096,
+          temperature: 0.7,
+          abortSignal: AbortSignal.timeout(55000),
+        });
+
+        return result.toDataStreamResponse();
+      }
+
+      throw primaryError;
+    }
   } catch (error: unknown) {
     console.error('[api/chat] Error:', error);
 
-    // Handle specific Gemini errors
+    // Handle specific errors
     if (error instanceof Error) {
       if (error.message?.includes('429') || error.message?.includes('RESOURCE_EXHAUSTED')) {
         return errorResponse(

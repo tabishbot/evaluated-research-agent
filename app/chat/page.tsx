@@ -2,6 +2,7 @@
 
 import { useChat } from 'ai/react';
 import { useRef, useEffect, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
 
 export default function ChatPage() {
   const { messages, input, handleInputChange, handleSubmit, isLoading, error } =
@@ -12,6 +13,15 @@ export default function ChatPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showError, setShowError] = useState<string | null>(null);
+  const [user, setUser] = useState<{ email?: string } | null>(null);
+
+  // Check auth state
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => {
+      setUser(data.user ? { email: data.user.email || undefined } : null);
+    });
+  }, []);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -54,12 +64,16 @@ export default function ChatPage() {
         <div className="flex items-center gap-2">
           <h1 className="text-lg font-semibold text-primary">AI Research Agent</h1>
         </div>
-        <a
-          href="/login"
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-        >
-          Sign in
-        </a>
+        {user ? (
+          <span className="text-sm text-muted-foreground">{user.email}</span>
+        ) : (
+          <a
+            href="/login"
+            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Sign in
+          </a>
+        )}
       </header>
 
       {/* Messages */}
@@ -105,16 +119,19 @@ export default function ChatPage() {
               }`}
             >
               <div
-                className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+                className={`relative group max-w-[85%] rounded-2xl px-4 py-3 ${
                   message.role === 'user'
                     ? 'bg-primary text-primary-foreground'
                     : 'bg-card border border-border'
                 }`}
               >
                 {message.role === 'assistant' ? (
-                  <div className="prose prose-invert prose-sm max-w-none">
-                    <MessageContent content={message.content} />
-                  </div>
+                  <>
+                    <div className="prose prose-invert prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                      <MessageContent content={message.content} />
+                    </div>
+                    <CopyButton text={message.content} />
+                  </>
                 ) : (
                   <p className="text-sm whitespace-pre-wrap">{message.content}</p>
                 )}
@@ -140,7 +157,7 @@ export default function ChatPage() {
 
       {/* Error Toast */}
       {showError && (
-        <div className="fixed top-4 right-4 z-50 max-w-sm rounded-lg bg-red-500/10 border border-red-500/20 p-3 text-sm text-red-400 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-4 right-4 z-50 max-w-sm rounded-lg bg-red-500/10 border border-red-500/20 p-3 text-sm text-red-400">
           {showError}
         </div>
       )}
@@ -178,8 +195,31 @@ export default function ChatPage() {
 }
 
 /**
- * Simple markdown-like rendering for assistant messages.
- * Handles code blocks, bold, italic, and links.
+ * Copy button that appears on hover for assistant messages.
+ */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <button
+      onClick={handleCopy}
+      className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity rounded-md bg-background/80 px-2 py-1 text-xs text-muted-foreground hover:text-foreground border border-border"
+      title="Copy response"
+    >
+      {copied ? 'Copied!' : 'Copy'}
+    </button>
+  );
+}
+
+/**
+ * Renders markdown-like content for assistant messages.
+ * Handles code blocks, headers, bold, italic, lists, and links.
  */
 function MessageContent({ content }: { content: string }) {
   // Split by code blocks
@@ -191,19 +231,26 @@ function MessageContent({ content }: { content: string }) {
         if (part.startsWith('```') && part.endsWith('```')) {
           const lines = part.slice(3, -3).split('\n');
           const language = lines[0]?.trim() || '';
-          const code = lines.slice(1).join('\n') || lines.join('\n');
+          const code = language
+            ? lines.slice(1).join('\n')
+            : lines.join('\n');
           return (
-            <pre key={i} className="rounded-lg bg-background/50 p-3 overflow-x-auto">
+            <pre
+              key={i}
+              className="rounded-lg bg-background/50 border border-border p-3 overflow-x-auto my-3"
+            >
               {language && (
-                <div className="text-xs text-muted-foreground mb-2">{language}</div>
+                <div className="text-xs text-muted-foreground mb-2 font-mono">
+                  {language}
+                </div>
               )}
-              <code className="text-sm">{code}</code>
+              <code className="text-sm font-mono">{code}</code>
             </pre>
           );
         }
-        // For non-code text, render with basic formatting
+        // For non-code text, render with line breaks preserved
         return (
-          <span key={i} className="whitespace-pre-wrap">
+          <span key={i} className="whitespace-pre-wrap break-words">
             {part}
           </span>
         );
