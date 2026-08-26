@@ -1,22 +1,21 @@
 'use client';
 
-import { useChat } from 'ai/react';
+import { useChat } from '@ai-sdk/react';
 import { useRef, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 export default function ChatPage() {
-  const { messages, input, handleInputChange, handleSubmit, isLoading, error } =
-    useChat({
-      api: '/api/chat',
-      maxSteps: 3, // Allow the client to handle multi-step tool calls
-    });
+  const { messages, sendMessage, status, error, setMessages } = useChat();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [input, setInput] = useState('');
   const [user, setUser] = useState<{ email?: string } | null>(null);
   const [showMenu, setShowMenu] = useState(false);
+
+  const isLoading = status === 'submitted' || status === 'streaming';
 
   // Check auth state
   useEffect(() => {
@@ -41,28 +40,47 @@ export default function ChatPage() {
 
   // Auto-resize textarea
   function handleTextareaChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
-    handleInputChange(e);
+    setInput(e.target.value);
     e.target.style.height = 'auto';
     e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px';
+  }
+
+  // Submit message
+  function handleSubmit(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!input.trim() || isLoading) return;
+    sendMessage({ text: input.trim() });
+    setInput('');
+    if (inputRef.current) {
+      inputRef.current.style.height = 'auto';
+    }
   }
 
   // Submit on Enter (Shift+Enter for newline)
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (input.trim() && !isLoading) {
-        handleSubmit(e as unknown as React.FormEvent<HTMLFormElement>);
-        if (inputRef.current) {
-          inputRef.current.style.height = 'auto';
-        }
-      }
+      handleSubmit();
     }
   }
 
-  // Filter messages: only show user and assistant messages with content
-  const visibleMessages = messages.filter(
-    (m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim()
-  );
+  // Filter messages: only show user and assistant messages with text content
+  const visibleMessages = messages.filter((m) => {
+    if (m.role !== 'user' && m.role !== 'assistant') return false;
+    const text = getMessageText(m);
+    return text.trim().length > 0;
+  });
+
+  // Extract text content from message parts
+  function getMessageText(message: typeof messages[number]): string {
+    if (message.parts) {
+      return message.parts
+        .filter((part): part is { type: 'text'; text: string } => part.type === 'text')
+        .map((part) => part.text)
+        .join('');
+    }
+    return '';
+  }
 
   return (
     <div className="flex h-screen flex-col">
@@ -120,12 +138,7 @@ export default function ChatPage() {
                 ].map((suggestion) => (
                   <button
                     key={suggestion}
-                    onClick={() => {
-                      const fakeEvent = {
-                        target: { value: suggestion },
-                      } as React.ChangeEvent<HTMLTextAreaElement>;
-                      handleInputChange(fakeEvent);
-                    }}
+                    onClick={() => setInput(suggestion)}
                     className="rounded-lg border border-border bg-card p-3 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                   >
                     {suggestion}
@@ -135,46 +148,51 @@ export default function ChatPage() {
             </div>
           )}
 
-          {visibleMessages.map((message) => (
-            <div
-              key={message.id}
-              className={`flex ${
-                message.role === 'user' ? 'justify-end' : 'justify-start'
-              }`}
-            >
-              <div className="max-w-[85%]">
-                <div
-                  className={`rounded-2xl px-4 py-3 ${
-                    message.role === 'user'
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-card border border-border'
-                  }`}
-                >
-                  {message.role === 'assistant' ? (
-                    <div className="prose prose-invert prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {message.content}
-                      </ReactMarkdown>
-                    </div>
-                  ) : (
-                    <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+          {visibleMessages.map((message) => {
+            const text = getMessageText(message);
+            if (!text) return null;
+
+            return (
+              <div
+                key={message.id}
+                className={`flex ${
+                  message.role === 'user' ? 'justify-end' : 'justify-start'
+                }`}
+              >
+                <div className="max-w-[85%]">
+                  <div
+                    className={`rounded-2xl px-4 py-3 ${
+                      message.role === 'user'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-card border border-border'
+                    }`}
+                  >
+                    {message.role === 'assistant' ? (
+                      <div className="prose prose-invert prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {text}
+                        </ReactMarkdown>
+                      </div>
+                    ) : (
+                      <p className="text-sm whitespace-pre-wrap">{text}</p>
+                    )}
+                  </div>
+                  {/* Copy button — outside the message, bottom-left, always visible */}
+                  {message.role === 'assistant' && (
+                    <CopyButton text={text} />
                   )}
                 </div>
-                {/* Copy button — outside the message, bottom-left, always visible */}
-                {message.role === 'assistant' && (
-                  <CopyButton text={message.content} />
-                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
 
-          {/* Inline error message (shown as a chat message) */}
+          {/* Inline error message */}
           {error && (
             <div className="flex justify-start">
               <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-red-500/10 border border-red-500/30">
                 <p className="text-sm text-red-400">
                   {error.message?.includes('rate')
-                    ? 'You\'ve hit the rate limit. Please wait a moment before sending another message.'
+                    ? "You've hit the rate limit. Please wait a moment before sending another message."
                     : error.message || 'Something went wrong. Please try again.'}
                 </p>
               </div>

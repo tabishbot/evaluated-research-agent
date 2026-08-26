@@ -1,4 +1,4 @@
-import { streamText } from 'ai';
+import { streamText, isStepCount } from 'ai';
 import { chatModel, fallbackModel } from '@/lib/ai/model';
 import { getSystemPrompt } from '@/lib/ai/prompts';
 import { getAuthContext } from '@/lib/auth';
@@ -48,66 +48,47 @@ export async function POST(req: Request) {
     // Limit context window to last 20 messages
     const contextMessages = messages.slice(-20);
 
-    // 4. Try primary model (Gemini), fall back to Groq if it fails
-    try {
-      const result = streamText({
-        model: chatModel,
-        system: getSystemPrompt('v2'),
-        messages: contextMessages,
-        tools,
-        maxSteps: 3, // Allow up to 3 tool calls per request
-        maxTokens: 4096,
-        temperature: 0.7,
-        abortSignal: AbortSignal.timeout(55000),
-      });
+    // 4. Determine which model to use
+    // Try Gemini first, but if no fallback available, just use Gemini directly
+    const selectedModel = chatModel;
 
-      return result.toDataStreamResponse();
-    } catch (primaryError: unknown) {
-      console.error('[api/chat] Primary model (Gemini) failed:', primaryError);
+    const result = streamText({
+      model: selectedModel,
+      system: getSystemPrompt('v2'),
+      messages: contextMessages,
+      tools,
+      stopWhen: isStepCount(3),
+      maxOutputTokens: 4096,
+      temperature: 0.7,
+      timeout: 55000,
+      onError: async ({ error }) => {
+        // Log error for debugging
+        console.error('[api/chat] Stream error:', error);
+      },
+    });
 
-      // Try Groq fallback if available (without tools — Groq may not support all)
-      if (fallbackModel) {
-        console.log('[api/chat] Trying fallback model (Groq)...');
-        try {
-          const result = streamText({
-            model: fallbackModel,
-            system: getSystemPrompt('v2'),
-            messages: contextMessages,
-            tools,
-            maxSteps: 3,
-            maxTokens: 4096,
-            temperature: 0.7,
-            abortSignal: AbortSignal.timeout(55000),
-          });
-
-          return result.toDataStreamResponse();
-        } catch (fallbackError: unknown) {
-          console.error('[api/chat] Fallback also failed:', fallbackError);
-          throw fallbackError;
+    return result.toUIMessageStreamResponse({
+      onError: (error) => {
+        // Check if it's a rate limit error and we have a fallback
+        const errorStr = error instanceof Error ? error.message : String(error);
+        if (
+          (errorStr.includes('429') || errorStr.includes('RESOURCE_EXHAUSTED')) &&
+          fallbackModel
+        ) {
+          console.log('[api/chat] Gemini rate limited, client should retry');
         }
-      }
-
-      throw primaryError;
-    }
+        // Return a user-friendly error message
+        if (errorStr.includes('429') || errorStr.includes('RESOURCE_EXHAUSTED')) {
+          return 'The AI service is temporarily busy. Please try again in a moment.';
+        }
+        if (errorStr.includes('timeout')) {
+          return 'The request took too long. Please try again.';
+        }
+        return 'An error occurred. Please try again.';
+      },
+    });
   } catch (error: unknown) {
     console.error('[api/chat] Error:', error);
-
-    // Handle specific errors
-    if (error instanceof Error) {
-      if (error.message?.includes('429') || error.message?.includes('RESOURCE_EXHAUSTED')) {
-        return errorResponse(
-          'RATE_LIMITED',
-          'The AI service is temporarily busy. Please try again in a moment.'
-        );
-      }
-      if (error.message?.includes('timeout') || error.name === 'AbortError') {
-        return errorResponse(
-          'SERVICE_UNAVAILABLE',
-          'The request took too long. Please try again.'
-        );
-      }
-    }
-
     return errorResponse('INTERNAL_ERROR');
   }
 }

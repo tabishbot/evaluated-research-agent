@@ -80,7 +80,7 @@ export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
 export const knowledgeSearchTool = tool({
   description:
     'Search the curated AI/ML knowledge base for established concepts, algorithms, architectures, and technical explanations. Use this for questions about well-known AI topics like transformers, RAG, embeddings, fine-tuning, neural networks, etc. Prefer this over web search for foundational knowledge.',
-  parameters: z.object({
+  inputSchema: z.object({
     query: z
       .string()
       .min(2)

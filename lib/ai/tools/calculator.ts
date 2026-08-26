@@ -15,7 +15,7 @@ import { evaluate } from 'mathjs';
 export const calculatorTool = tool({
   description:
     'Perform mathematical calculations. Supports arithmetic, algebra, trigonometry, logarithms, statistics, unit conversions, and more. Use this whenever the user asks you to compute something numerical.',
-  parameters: z.object({
+  inputSchema: z.object({
     expression: z
       .string()
       .min(1)

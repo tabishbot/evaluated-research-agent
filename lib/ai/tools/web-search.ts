@@ -131,14 +131,14 @@ async function checkAndIncrementTavilyQuota(userId: string | null): Promise<bool
 export const webSearchTool = tool({
   description:
     'Search the web for current information about AI, technology, programming, research papers, or recent events. Use this when the user asks about recent developments, news, or information you might not have.',
-  parameters: z.object({
+  inputSchema: z.object({
     query: z
       .string()
       .min(2)
       .max(200)
       .describe('The search query. Be specific and concise.'),
   }),
-  execute: async ({ query }, { abortSignal: _signal }) => {
+  execute: async ({ query }) => {
     // We don't have userId in the tool execution context directly,
     // so quota check happens at the route level before tool execution.
     // Here we just do the search with fallback logic.
