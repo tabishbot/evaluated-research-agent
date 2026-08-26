@@ -1,4 +1,4 @@
-import { streamText, isStepCount } from 'ai';
+import { streamText, isStepCount, convertToModelMessages } from 'ai';
 import { chatModel, fallbackModel } from '@/lib/ai/model';
 import { getSystemPrompt } from '@/lib/ai/prompts';
 import { getAuthContext } from '@/lib/auth';
@@ -36,9 +36,11 @@ export async function POST(req: Request) {
       return errorResponse('VALIDATION_ERROR', 'Messages array is required');
     }
 
-    // Validate last message length
+    // Validate last message length (check both content and parts formats)
     const lastMessage = messages[messages.length - 1];
-    if (lastMessage?.content && lastMessage.content.length > 4000) {
+    const lastContent = lastMessage?.content || 
+      lastMessage?.parts?.find((p: { type: string; text?: string }) => p.type === 'text')?.text || '';
+    if (lastContent.length > 4000) {
       return errorResponse(
         'VALIDATION_ERROR',
         'Message must be under 4000 characters'
@@ -46,7 +48,10 @@ export async function POST(req: Request) {
     }
 
     // Limit context window to last 20 messages
-    const contextMessages = messages.slice(-20);
+    const limitedMessages = messages.slice(-20);
+    
+    // Convert UIMessages (parts format) to ModelMessages for streamText
+    const contextMessages = await convertToModelMessages(limitedMessages);
 
     // 4. Determine which model to use
     // Try Gemini first, but if no fallback available, just use Gemini directly
