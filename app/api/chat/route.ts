@@ -4,8 +4,18 @@ import { getSystemPrompt } from '@/lib/ai/prompts';
 import { getAuthContext } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { errorResponse } from '@/lib/errors';
+import { webSearchTool } from '@/lib/ai/tools/web-search';
+import { knowledgeSearchTool } from '@/lib/ai/tools/knowledge-search';
+import { calculatorTool } from '@/lib/ai/tools/calculator';
 
 export const maxDuration = 60; // Allow up to 60s for streaming responses
+
+// Tool definitions for streamText
+const tools = {
+  web_search: webSearchTool,
+  knowledge_search: knowledgeSearchTool,
+  calculator: calculatorTool,
+};
 
 export async function POST(req: Request) {
   try {
@@ -38,12 +48,14 @@ export async function POST(req: Request) {
     // Limit context window to last 20 messages
     const contextMessages = messages.slice(-20);
 
-    // 4. Try primary model (Gemini), fall back to Groq/Llama if it fails
+    // 4. Try primary model (Gemini), fall back to Groq if it fails
     try {
       const result = streamText({
         model: chatModel,
-        system: getSystemPrompt(),
+        system: getSystemPrompt('v2'),
         messages: contextMessages,
+        tools,
+        maxSteps: 3, // Allow up to 3 tool calls per request
         maxTokens: 4096,
         temperature: 0.7,
         abortSignal: AbortSignal.timeout(55000),
@@ -53,14 +65,16 @@ export async function POST(req: Request) {
     } catch (primaryError: unknown) {
       console.error('[api/chat] Primary model (Gemini) failed:', primaryError);
 
-      // Try Groq fallback if available
+      // Try Groq fallback if available (without tools — Groq may not support all)
       if (fallbackModel) {
-        console.log('[api/chat] Trying fallback model (Groq/Llama)...');
+        console.log('[api/chat] Trying fallback model (Groq)...');
         try {
           const result = streamText({
             model: fallbackModel,
-            system: getSystemPrompt(),
+            system: getSystemPrompt('v2'),
             messages: contextMessages,
+            tools,
+            maxSteps: 3,
             maxTokens: 4096,
             temperature: 0.7,
             abortSignal: AbortSignal.timeout(55000),

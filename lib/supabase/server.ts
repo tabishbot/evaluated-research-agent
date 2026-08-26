@@ -54,3 +54,14 @@ export function createAdminClient() {
     }
   );
 }
+
+// Service client for use in tool execution (no cookies needed, bypasses RLS)
+// Used by AI tools that run in streaming context where cookies aren't available
+import { createClient } from '@supabase/supabase-js';
+
+export function createServiceClient() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+}
