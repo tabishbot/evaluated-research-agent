@@ -14,6 +14,7 @@ export default function ChatPage() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showError, setShowError] = useState<string | null>(null);
   const [user, setUser] = useState<{ email?: string } | null>(null);
+  const [showMenu, setShowMenu] = useState(false);
 
   // Check auth state
   useEffect(() => {
@@ -22,6 +23,14 @@ export default function ChatPage() {
       setUser(data.user ? { email: data.user.email || undefined } : null);
     });
   }, []);
+
+  async function handleSignOut() {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    setUser(null);
+    setShowMenu(false);
+    window.location.href = '/';
+  }
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -65,7 +74,24 @@ export default function ChatPage() {
           <h1 className="text-lg font-semibold text-primary">AI Research Agent</h1>
         </div>
         {user ? (
-          <span className="text-sm text-muted-foreground">{user.email}</span>
+          <div className="relative">
+            <button
+              onClick={() => setShowMenu(!showMenu)}
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {user.email}
+            </button>
+            {showMenu && (
+              <div className="absolute right-0 top-full mt-1 w-40 rounded-lg border border-border bg-card shadow-lg z-50">
+                <button
+                  onClick={handleSignOut}
+                  className="w-full px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground rounded-lg transition-colors"
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
         ) : (
           <a
             href="/login"
