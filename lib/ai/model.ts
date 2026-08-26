@@ -4,8 +4,11 @@ import { createGroq } from '@ai-sdk/groq';
 /**
  * Model configuration.
  * 
- * Primary: Gemini 3.5 Flash — confirmed working
- * Fallback: Llama on Groq — if Gemini hits rate limit
+ * Primary: Gemini 3.5 Flash — confirmed working, 1,500 RPD free
+ * Fallback: GPT-OSS 120B on Groq — 500 tok/s, 250K TPM, 1K RPM free
+ * 
+ * Note: Llama models on Groq are now Enterprise-only.
+ * GPT-OSS models are the free-tier options.
  */
 
 const groq = process.env.GROQ_API_KEY
@@ -15,8 +18,8 @@ const groq = process.env.GROQ_API_KEY
 // Primary model — Gemini 3.5 Flash (confirmed working)
 export const chatModel = google('gemini-3.5-flash');
 
-// Fallback model — Llama on Groq
-export const fallbackModel = groq ? groq('llama-3.3-70b-versatile') : null;
+// Fallback model — GPT-OSS 120B on Groq (free tier, fast)
+export const fallbackModel = groq ? groq('openai/gpt-oss-120b') : null;
 
 // Evaluation judge model
 export const evalModel = google('gemini-3.5-flash');
