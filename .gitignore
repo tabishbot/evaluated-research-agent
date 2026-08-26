@@ -37,11 +37,16 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# documentation (private reference files)
+# documentation (private reference files — never push)
 docs/
+PRD.md
 ARCHITECTURE.md
-MEMORY.md
 RULES.md
+PHASES.md
+DESIGN.md
+MEMORY.md
+IMPLEMENTATION-PLAN.md
+SETUP-GUIDE.md
 
 # evaluation results (contain model outputs)
 evals/results/
