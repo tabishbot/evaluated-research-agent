@@ -4,19 +4,19 @@ import { createGroq } from '@ai-sdk/groq';
 /**
  * Model configuration.
  * 
- * Primary: Llama 3.3 70B on Groq — fast (800+ tok/s), 30 RPM free, no credit card
- * Fallback: Gemini 3.5 Flash (Google) — high quality, 1,500 RPD free
+ * Primary: Gemini 3.5 Flash — confirmed working
+ * Fallback: Llama on Groq — if Gemini hits rate limit
  */
 
-const groq = createGroq({
-  apiKey: process.env.GROQ_API_KEY,
-});
+const groq = process.env.GROQ_API_KEY
+  ? createGroq({ apiKey: process.env.GROQ_API_KEY })
+  : null;
 
-// Primary model — Llama on Groq (fast, generous free tier)
-export const chatModel = groq('llama-3.3-70b-versatile');
+// Primary model — Gemini 3.5 Flash (confirmed working)
+export const chatModel = google('gemini-3.5-flash');
 
-// Fallback model — Gemini (if Groq fails or hits limit)
-export const fallbackModel = google('gemini-3.5-flash');
+// Fallback model — Llama on Groq
+export const fallbackModel = groq ? groq('llama-3.3-70b-versatile') : null;
 
 // Evaluation judge model
 export const evalModel = google('gemini-3.5-flash');

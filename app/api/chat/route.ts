@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     // Limit context window to last 20 messages
     const contextMessages = messages.slice(-20);
 
-    // 4. Try primary model (Groq/Llama), fall back to Gemini if it fails
+    // 4. Try primary model (Gemini), fall back to Groq/Llama if it fails
     try {
       const result = streamText({
         model: chatModel,
@@ -51,24 +51,29 @@ export async function POST(req: Request) {
 
       return result.toDataStreamResponse();
     } catch (primaryError: unknown) {
-      console.error('[api/chat] Primary model (Groq) failed:', primaryError);
-      console.log('[api/chat] Trying fallback model (Gemini)...');
+      console.error('[api/chat] Primary model (Gemini) failed:', primaryError);
 
-      try {
-        const result = streamText({
-          model: fallbackModel,
-          system: getSystemPrompt(),
-          messages: contextMessages,
-          maxTokens: 4096,
-          temperature: 0.7,
-          abortSignal: AbortSignal.timeout(55000),
-        });
+      // Try Groq fallback if available
+      if (fallbackModel) {
+        console.log('[api/chat] Trying fallback model (Groq/Llama)...');
+        try {
+          const result = streamText({
+            model: fallbackModel,
+            system: getSystemPrompt(),
+            messages: contextMessages,
+            maxTokens: 4096,
+            temperature: 0.7,
+            abortSignal: AbortSignal.timeout(55000),
+          });
 
-        return result.toDataStreamResponse();
-      } catch (fallbackError: unknown) {
-        console.error('[api/chat] Fallback model (Gemini) also failed:', fallbackError);
-        throw fallbackError;
+          return result.toDataStreamResponse();
+        } catch (fallbackError: unknown) {
+          console.error('[api/chat] Fallback also failed:', fallbackError);
+          throw fallbackError;
+        }
       }
+
+      throw primaryError;
     }
   } catch (error: unknown) {
     console.error('[api/chat] Error:', error);
