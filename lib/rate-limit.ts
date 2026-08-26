@@ -1,5 +1,6 @@
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
+import type { AuthContext } from '@/lib/auth';
 
 // Only initialize if env vars are present (avoids errors during build)
 const redis =
@@ -28,22 +29,48 @@ export const userLimiter = redis
     })
   : null;
 
-// Check rate limit for a given identifier
-export async function checkRateLimit(
-  identifier: string,
-  isAuthenticated: boolean
-): Promise<{ allowed: boolean; remaining?: number; resetAt?: Date }> {
-  const limiter = isAuthenticated ? userLimiter : guestLimiter;
+export type RateLimitResult = {
+  allowed: boolean;
+  remaining?: number;
+  resetAt?: Date;
+  message?: string;
+};
+
+/**
+ * Check rate limit based on auth context.
+ * - Admin: never rate limited
+ * - Authenticated user: 30 messages/hour
+ * - Guest: 10 messages/day
+ */
+export async function checkRateLimit(authContext: AuthContext): Promise<RateLimitResult> {
+  // Admin bypasses rate limiting
+  if (authContext.isAdmin) {
+    return { allowed: true };
+  }
+
+  const limiter = authContext.isAuthenticated ? userLimiter : guestLimiter;
 
   if (!limiter) {
     // If Redis not configured, allow all (development mode)
     return { allowed: true };
   }
 
-  const result = await limiter.limit(identifier);
+  const result = await limiter.limit(authContext.identifier);
+
+  if (!result.success) {
+    const message = authContext.isAuthenticated
+      ? "You're sending requests too quickly. Please try again shortly."
+      : "You've reached the daily guest limit (10 messages). Sign up for more.";
+    return {
+      allowed: false,
+      remaining: result.remaining,
+      resetAt: new Date(result.reset),
+      message,
+    };
+  }
 
   return {
-    allowed: result.success,
+    allowed: true,
     remaining: result.remaining,
     resetAt: new Date(result.reset),
   };
