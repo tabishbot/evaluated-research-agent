@@ -194,7 +194,7 @@ export async function POST(req: Request) {
                 const msg = error instanceof Error ? error.message : String(error);
                 console.error(`[api/chat] Mid-stream error on model ${i + 1}:`, msg.slice(0, 150));
                 if (msg.includes('429') || msg.includes('rate_limit')) {
-                  return 'The AI service is temporarily busy. Please try again in a moment.';
+                  return 'AI model capacity reached. Please wait a moment and try again.';
                 }
                 return 'Something went wrong. Please try again.';
               },
@@ -251,7 +251,7 @@ export async function POST(req: Request) {
             console.warn(`[api/chat] Model ${i + 1}/${allModels.length} failed:`, msg.slice(0, 200));
 
             if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('rate_limit')) {
-              lastError = 'The AI service is temporarily busy. Please try again in a moment.';
+              lastError = 'All AI models are currently at capacity. Please wait 30 seconds and try again.';
             } else if (msg.includes('timeout') || msg.includes('AbortError')) {
               lastError = 'The response took too long. Please try again.';
             } else {

@@ -20,11 +20,11 @@ export const guestLimiter = redis
     })
   : null;
 
-// Authenticated user rate limiter: 60 messages per hour
+// Authenticated user rate limiter: 100 messages per hour
 export const userLimiter = redis
   ? new Ratelimit({
       redis,
-      limiter: Ratelimit.slidingWindow(60, '1 h'),
+      limiter: Ratelimit.slidingWindow(100, '1 h'),
       prefix: 'ratelimit:user',
     })
   : null;
@@ -59,7 +59,7 @@ export async function checkRateLimit(authContext: AuthContext): Promise<RateLimi
 
   if (!result.success) {
     const message = authContext.isAuthenticated
-      ? "You've reached the hourly limit (60 messages). Please wait a few minutes."
+      ? "You've reached the hourly message limit. Please wait a few minutes."
       : "You've reached the daily guest limit. Sign up for more.";
     return {
       allowed: false,
