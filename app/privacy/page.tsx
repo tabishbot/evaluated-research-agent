@@ -86,8 +86,8 @@ export default function PrivacyPage() {
             <h2 className="text-lg font-semibold text-foreground mb-3">8. Your Rights</h2>
             <p>
               You can request deletion of your data by contacting{' '}
-              <a href="mailto:thetabishbot@gmail.com" className="text-primary hover:underline">
-                thetabishbot@gmail.com
+              <a href="mailto:support@tabishbot.com" className="text-primary hover:underline">
+                support@tabishbot.com
               </a>
               . You can also delete conversations individually through the app interface.
             </p>
@@ -105,8 +105,8 @@ export default function PrivacyPage() {
             <h2 className="text-lg font-semibold text-foreground mb-3">10. Contact</h2>
             <p>
               For questions about this policy, contact:{' '}
-              <a href="mailto:thetabishbot@gmail.com" className="text-primary hover:underline">
-                thetabishbot@gmail.com
+              <a href="mailto:support@tabishbot.com" className="text-primary hover:underline">
+                support@tabishbot.com
               </a>
             </p>
           </section>

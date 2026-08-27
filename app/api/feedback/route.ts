@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth';
 import { createFeedback } from '@/lib/db/feedback';
+import { createServiceClient } from '@/lib/supabase/server';
 
 export async function POST(req: Request) {
   try {
@@ -18,6 +19,29 @@ export async function POST(req: Request) {
 
     if (rating !== 1 && rating !== 5) {
       return NextResponse.json({ error: 'rating must be 1 (down) or 5 (up)' }, { status: 400 });
+    }
+
+    // Verify the message belongs to a conversation owned by this user
+    const supabase = createServiceClient();
+    const { data: msg } = await supabase
+      .from('messages')
+      .select('conversation_id')
+      .eq('id', messageId)
+      .single();
+
+    if (!msg) {
+      return NextResponse.json({ error: 'Message not found' }, { status: 404 });
+    }
+
+    const { data: conv } = await supabase
+      .from('conversations')
+      .select('id')
+      .eq('id', msg.conversation_id)
+      .eq('user_id', authContext.userId)
+      .single();
+
+    if (!conv) {
+      return NextResponse.json({ error: 'Message not found' }, { status: 404 });
     }
 
     const result = await createFeedback({

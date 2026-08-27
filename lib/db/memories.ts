@@ -87,12 +87,17 @@ export async function deleteMemoryByContent(params: {
 }): Promise<boolean> {
   const supabase = createServiceClient();
 
+  // Escape LIKE wildcards to prevent unintended matching
+  const escapedFragment = params.contentFragment
+    .replace(/%/g, '\\%')
+    .replace(/_/g, '\\_');
+
   // Find matching memories
   const { data: matches, error: findError } = await supabase
     .from('memories')
     .select('id, content')
     .eq('user_id', params.userId)
-    .ilike('content', `%${params.contentFragment}%`);
+    .ilike('content', `%${escapedFragment}%`);
 
   if (findError || !matches || matches.length === 0) {
     console.error('[db/memories] Find for delete error:', findError?.message || 'No matches');

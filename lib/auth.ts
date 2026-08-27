@@ -1,12 +1,12 @@
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 export type AuthContext = {
   userId: string | null;
   guestSessionId: string | null;
   isAuthenticated: boolean;
   isAdmin: boolean;
-  identifier: string; // Used for rate limiting (userId or guestSessionId+IP)
+  identifier: string; // Used for rate limiting (userId or IP for guests)
 };
 
 /**
@@ -39,14 +39,17 @@ export async function getAuthContext(request?: Request): Promise<AuthContext> {
   const isAuthenticated = !!user;
 
   // Identifier for rate limiting
+  // Use userId for authenticated users, IP address for guests
+  // (guest_session_id regenerates every request, so it can't be used for rate limiting)
   let identifier: string;
   if (user) {
     identifier = `user:${user.id}`;
-  } else if (guestSessionId) {
-    identifier = `guest:${guestSessionId}`;
   } else {
-    // Fallback to a generic identifier (shouldn't happen with middleware)
-    identifier = 'anonymous';
+    const headersList = headers();
+    const ip = headersList.get('x-forwarded-for')?.split(',')[0]?.trim()
+      || headersList.get('x-real-ip')
+      || 'unknown';
+    identifier = `guest:${ip}`;
   }
 
   return {

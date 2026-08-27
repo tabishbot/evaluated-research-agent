@@ -106,23 +106,34 @@ export async function getConversation(params: {
 
 /**
  * Update conversation fields (title, summary, updated_at).
+ * Requires userId or guestSessionId for ownership verification.
  */
 export async function updateConversation(
   id: string,
   updates: {
     title?: string;
     summary?: string;
-  }
+  },
+  owner?: { userId?: string | null; guestSessionId?: string | null }
 ): Promise<boolean> {
   const supabase = createServiceClient();
 
-  const { error } = await supabase
+  let query = supabase
     .from('conversations')
     .update({
       ...updates,
       updated_at: new Date().toISOString(),
     })
     .eq('id', id);
+
+  // Apply ownership filter if provided (for user-facing routes)
+  if (owner?.userId) {
+    query = query.eq('user_id', owner.userId);
+  } else if (owner?.guestSessionId) {
+    query = query.eq('guest_session_id', owner.guestSessionId);
+  }
+
+  const { error } = await query;
 
   if (error) {
     console.error('[db/conversations] Update error:', error.message);

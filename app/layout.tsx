@@ -34,6 +34,14 @@ export const metadata: Metadata = {
     title: 'AI Research Agent — Tech & AI Research Assistant',
     description:
       'An intelligent AI research assistant with web search, knowledge base, tool calling, and memory. Built by tabishbot.',
+    images: [
+      {
+        url: '/opengraph.png',
+        width: 1200,
+        height: 630,
+        alt: 'AI Research Agent — Tech & AI Research Assistant',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
@@ -43,9 +51,9 @@ export const metadata: Metadata = {
     creator: '@tabishbot',
   },
   icons: {
-    icon: '/favicon.svg',
-    shortcut: '/favicon.svg',
-    apple: '/favicon.svg',
+    icon: '/favicon.ico',
+    shortcut: '/favicon.ico',
+    apple: '/favicon.ico',
   },
   manifest: undefined,
   robots: {

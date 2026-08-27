@@ -109,8 +109,8 @@ export default function TermsPage() {
             <h2 className="text-lg font-semibold text-foreground mb-3">11. Contact</h2>
             <p>
               For questions about these terms, contact:{' '}
-              <a href="mailto:thetabishbot@gmail.com" className="text-primary hover:underline">
-                thetabishbot@gmail.com
+              <a href="mailto:support@tabishbot.com" className="text-primary hover:underline">
+                support@tabishbot.com
               </a>
             </p>
           </section>
