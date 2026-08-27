@@ -11,7 +11,7 @@ export async function GET() {
 
     const conversations = await listConversations({
       userId: authContext.userId,
-      guestSessionId: authContext.guestSessionId,
+      guestSessionId: authContext.userId ? null : authContext.guestSessionId,
       limit: 50,
     });
 
@@ -76,7 +76,7 @@ export async function DELETE(req: Request) {
     const deleted = await deleteConversation({
       id,
       userId: authContext.userId,
-      guestSessionId: authContext.guestSessionId,
+      guestSessionId: authContext.userId ? null : authContext.guestSessionId,
     });
 
     if (!deleted) {

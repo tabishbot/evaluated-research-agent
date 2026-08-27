@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       const existing = await getConversation({
         id: conversationId,
         userId: authContext.userId,
-        guestSessionId: authContext.guestSessionId,
+        guestSessionId: authContext.userId ? null : authContext.guestSessionId,
       });
       if (!existing) {
         conversationId = null; // Invalid — will create new
@@ -73,9 +73,10 @@ export async function POST(req: Request) {
 
     if (!conversationId) {
       // Create a new conversation
+      // If authenticated, use only userId (not guestSessionId) to prevent leakage after sign out
       const conversation = await createConversation({
         userId: authContext.userId,
-        guestSessionId: authContext.guestSessionId,
+        guestSessionId: authContext.userId ? null : authContext.guestSessionId,
         title: generateTitle(lastContent),
       });
       conversationId = conversation?.id || null;
@@ -144,7 +145,7 @@ export async function POST(req: Request) {
       const convo = await getConversation({
         id: conversationId,
         userId: authContext.userId,
-        guestSessionId: authContext.guestSessionId,
+        guestSessionId: authContext.userId ? null : authContext.guestSessionId,
       });
       summary = convo?.summary || '';
     }
