@@ -80,6 +80,19 @@ export async function POST(req: Request) {
       if (cachedResponse) {
         trace.endStep(cacheStep, { hit: true, type: 'exact' });
         trace.setCacheHit(true);
+
+        // Create conversation + save messages so it appears in sidebar
+        const conversation = await createConversation({
+          userId: authContext.userId,
+          guestSessionId: authContext.userId ? null : authContext.guestSessionId,
+          title: generateTitle(lastContent),
+        });
+        const cacheConvId = conversation?.id || null;
+        if (cacheConvId) {
+          await saveMessage({ conversationId: cacheConvId, role: 'user', content: lastContent });
+          await saveMessage({ conversationId: cacheConvId, role: 'assistant', content: cachedResponse });
+        }
+
         trace.save().catch(() => {});
         const stream = createUIMessageStream({
           execute: async ({ writer }) => {
@@ -88,7 +101,9 @@ export async function POST(req: Request) {
             writer.write({ type: 'text-end', id: 'cached-0' });
           },
         });
-        return createUIMessageStreamResponse({ stream });
+        const response = createUIMessageStreamResponse({ stream });
+        if (cacheConvId) response.headers.set('X-Conversation-Id', cacheConvId);
+        return response;
       }
 
       // Try semantic cache (needs embedding)
@@ -98,6 +113,19 @@ export async function POST(req: Request) {
         if (semanticHit) {
           trace.endStep(cacheStep, { hit: true, type: 'semantic', similarity: semanticHit.similarity });
           trace.setCacheHit(true);
+
+          // Create conversation + save messages so it appears in sidebar
+          const conversation = await createConversation({
+            userId: authContext.userId,
+            guestSessionId: authContext.userId ? null : authContext.guestSessionId,
+            title: generateTitle(lastContent),
+          });
+          const cacheConvId = conversation?.id || null;
+          if (cacheConvId) {
+            await saveMessage({ conversationId: cacheConvId, role: 'user', content: lastContent });
+            await saveMessage({ conversationId: cacheConvId, role: 'assistant', content: semanticHit.response });
+          }
+
           trace.save().catch(() => {});
           const stream = createUIMessageStream({
             execute: async ({ writer }) => {
@@ -106,7 +134,9 @@ export async function POST(req: Request) {
               writer.write({ type: 'text-end', id: 'cached-0' });
             },
           });
-          return createUIMessageStreamResponse({ stream });
+          const response = createUIMessageStreamResponse({ stream });
+          if (cacheConvId) response.headers.set('X-Conversation-Id', cacheConvId);
+          return response;
         }
       } catch {
         // Embedding failed — continue without semantic cache
