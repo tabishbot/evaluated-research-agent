@@ -14,7 +14,7 @@ export default function Home() {
   }, []);
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-8">
+    <main className="flex min-h-dvh flex-col items-center justify-center p-8">
       <div className="max-w-2xl text-center space-y-6">
         <h1 className="text-4xl font-bold tracking-tight">
           <span className="text-primary">AI Research Agent</span>
@@ -26,20 +26,23 @@ export default function Home() {
         </p>
 
         {/* Auth-aware actions */}
-        <div className="pt-4 space-y-3">
+        <div className="pt-4 space-y-4">
           {user === undefined ? (
             // Loading state
             <div className="h-12" />
           ) : user ? (
-            // Logged in
+            // Logged in — "Start Researching" continues as their account
             <>
               <a
                 href="/chat"
                 className="inline-flex items-center px-6 py-3 rounded-lg bg-primary text-primary-foreground font-medium hover:opacity-90 transition-opacity"
               >
-                Continue as {user.email}
+                Start Researching
               </a>
-              <div className="flex items-center justify-center gap-4 text-sm">
+              <p className="text-sm text-muted-foreground">
+                Signed in as {user.email}
+              </p>
+              <div className="flex items-center justify-center text-sm">
                 <a
                   href="/chat"
                   className="text-muted-foreground hover:text-foreground transition-colors"
@@ -49,7 +52,7 @@ export default function Home() {
               </div>
             </>
           ) : (
-            // Not logged in
+            // Not logged in — "Start Researching" continues as guest
             <>
               <a
                 href="/chat"
@@ -70,13 +73,6 @@ export default function Home() {
                   className="text-muted-foreground hover:text-foreground transition-colors"
                 >
                   Sign up
-                </a>
-                <span className="text-border">|</span>
-                <a
-                  href="/chat"
-                  className="text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  Continue as guest
                 </a>
               </div>
             </>

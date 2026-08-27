@@ -56,6 +56,9 @@
 
   .prose table {
     @apply border-collapse text-sm;
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
   }
 
   .prose th,

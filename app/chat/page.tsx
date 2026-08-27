@@ -188,7 +188,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-dvh">
       {/* Sidebar */}
       <Sidebar
         currentConversationId={conversationId}
@@ -331,9 +331,9 @@ export default function ChatPage() {
                     message.role === 'user' ? 'justify-end' : 'justify-start'
                   }`}
                 >
-                  <div className="max-w-[85%]">
+                  <div className="max-w-[85%] overflow-hidden">
                     <div
-                      className={`rounded-2xl px-4 py-3 ${
+                      className={`rounded-2xl px-4 py-3 overflow-x-auto ${
                         message.role === 'user'
                           ? 'bg-primary text-primary-foreground'
                           : 'bg-card border border-border'
