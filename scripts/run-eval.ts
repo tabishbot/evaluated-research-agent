@@ -19,7 +19,8 @@
  *   npx tsx scripts/run-eval.ts --compare "baseline_20260827"
  */
 
-import 'dotenv/config';
+import { config } from 'dotenv';
+config({ path: '.env.local' });
 import { runEvaluation, compareExperiments, type EvalTestCase } from '../lib/eval/runner';
 import dataset from './eval-dataset.json';
 

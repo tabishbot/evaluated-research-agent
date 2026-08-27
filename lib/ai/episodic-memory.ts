@@ -1,7 +1,7 @@
 import { createServiceClient } from '@/lib/supabase/server';
 import { generateEmbedding } from '@/lib/ai/tools/knowledge-search';
 import { streamText } from 'ai';
-import { chatModel } from '@/lib/ai/model';
+import { getChatModel } from '@/lib/ai/model';
 import { loadRecentMessages } from '@/lib/db/messages';
 
 /**
@@ -168,7 +168,7 @@ export async function extractImplicitMemories(params: {
 
     // Use the model to extract implicit information
     const result = streamText({
-      model: chatModel,
+      model: getChatModel(),
       system: `You extract implicit user preferences and facts from conversations. 
       
 Rules:

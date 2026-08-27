@@ -1,5 +1,5 @@
 import { streamText } from 'ai';
-import { chatModel } from '@/lib/ai/model';
+import { getChatModel } from '@/lib/ai/model';
 import { updateConversation } from '@/lib/db/conversations';
 import { loadOlderMessages, countMessages } from '@/lib/db/messages';
 import type { Message } from '@/lib/db/messages';
@@ -58,7 +58,7 @@ async function generateSummary(messages: Message[]): Promise<string | null> {
 
   try {
     const result = streamText({
-      model: chatModel,
+      model: getChatModel(),
       system: `You are a conversation summarizer. Produce a concise factual summary of the conversation below. Focus on:
 - Key topics discussed
 - Important facts mentioned by the user (preferences, projects, goals)

@@ -1,6 +1,6 @@
 import { streamText, isStepCount, convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, toUIMessageStream } from 'ai';
 import type { LanguageModel } from 'ai';
-import { groqFallbackModels, geminiModel } from '@/lib/ai/model';
+import { getGroqFallbackModels, geminiModel } from '@/lib/ai/model';
 import { getSystemPrompt } from '@/lib/ai/prompts';
 import { getAuthContext } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -252,13 +252,13 @@ export async function POST(req: Request) {
     }
 
     // 11. Build the model list (all Groq keys + Gemini as last resort)
-    const allModels: LanguageModel[] = [...groqFallbackModels, geminiModel];
+    const groqModels = getGroqFallbackModels();
 
     // Get healthy key indices (circuit breaker skips exhausted keys)
-    const healthyIndices = await getHealthyKeyIndices(groqFallbackModels.length);
+    const healthyIndices = await getHealthyKeyIndices(groqModels.length);
     // Build model list: healthy Groq keys first, then Gemini
     const modelsToTry: { model: LanguageModel; keyIndex: number }[] = [
-      ...healthyIndices.map((i) => ({ model: groqFallbackModels[i], keyIndex: i })),
+      ...healthyIndices.map((i) => ({ model: groqModels[i], keyIndex: i })),
       { model: geminiModel, keyIndex: -1 }, // -1 = Gemini (no circuit breaker)
     ];
 
