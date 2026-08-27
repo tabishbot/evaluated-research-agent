@@ -379,8 +379,9 @@ export async function POST(req: Request) {
                   });
                   // Update conversation timestamp so it moves to top of sidebar
                   await updateConversation(convId, {});
-                  // Cache response for exact query match (fire and forget)
-                  if (lastContent && content.trim()) {
+                  // Cache response for exact query match — only for first message in conversation
+                  // (don't cache multi-turn responses that depend on prior context)
+                  if (!incomingConversationId && lastContent && content.trim()) {
                     setCachedResponse(lastContent, content.trim());
                     // Also store in semantic cache if we have the embedding
                     if (queryEmbedding) {
