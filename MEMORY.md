@@ -22,18 +22,14 @@
 | Date | Decision | Choice | Reasoning |
 |------|----------|--------|-----------|
 | Aug 26 | Domain | research-agent.tabishbot.com | Matches existing subdomain pattern |
-| Aug 26 | LLM | Gemini 3.5 Flash (primary) | Free, 1500 RPD, confirmed working |
-| Aug 26 | LLM fallback | GPT-OSS 120B on Groq | Free tier, 1K RPM, auto-fallback |
-| Aug 26 | AI SDK | Vercel AI SDK (ai@4.3.19) | Streaming + tool calling built-in |
 | Aug 26 | DB | Supabase PostgreSQL + pgvector | Free tier covers all needs |
 | Aug 26 | Auth | Supabase Auth (email + Google) | Included free, 50K MAU |
 | Aug 26 | Rate limiting | Upstash Redis | Persistent across cold starts |
 | Aug 26 | Web search primary | Tavily (1,000/month) | Best quality for AI agents |
 | Aug 26 | Web search fallback | Google CSE (100/day) | Backup when Tavily exhausted |
-| Aug 26 | Knowledge base | 20-25 curated docs in pgvector | Quality control + eval-testable |
 | Aug 26 | Eval judge | Gemini (same API) | Free, demonstrates the concept |
 | Aug 26 | Guest access | 10 msg/day, no persistence | Low friction entry |
-| Aug 26 | Auth access | 30 msg/hr, full persistence | Reward signup |
+| Aug 26 | Auth access | 60 msg/hr, full persistence | Reward signup |
 | Aug 26 | Admin dashboard | Private (admin-only) | Keep traces/evals hidden |
 | Aug 26 | Repo visibility | Private | Protect source code |
 | Aug 26 | Theme | Dark only | Matches tabishbot.com brand |
@@ -41,31 +37,29 @@
 | Aug 26 | Tailwind version | 3.4 (not 4) | v4 breaks PostCSS setup with Next 14 |
 | Aug 26 | ESLint | v8 (not 9) | v9 conflicts with eslint-config-next@14 |
 | Aug 26 | .npmrc | legacy-peer-deps=true | Resolves peer dep conflicts |
-| Aug 27 | LLM (revised) | GPT-OSS 120B on Groq (primary) | Gemini free tier reduced to 20 RPD, unusable as primary |
-| Aug 27 | LLM fallback (revised) | Gemini 3.5 Flash (fallback only) | Only 20 RPD free, kept as backup |
-| Aug 27 | AI SDK (revised) | Vercel AI SDK ai@7.0.79 | v4 didn't support Gemini thought signatures for tools |
-| Aug 27 | Embedding model | gemini-embedding-001 (768d) | text-embedding-004 not available on API key |
-| Aug 27 | Knowledge base (revised) | 30 curated docs (exceeded plan) | Covered all major AI/ML topics |
+| Aug 27 | LLM (final) | GPT-OSS 20B on Groq (primary) | Fast (1000 t/s), token-efficient, tool calling works |
+| Aug 27 | LLM fallback | 5 Groq API keys + Gemini last resort | Multi-key rotation for reliability |
+| Aug 27 | AI SDK (final) | Vercel AI SDK ai@7.0.79 | Required for Gemini thought signatures + tool calling |
+| Aug 27 | Embedding model | gemini-embedding-001 (768d) | Only available model on API key |
+| Aug 27 | Knowledge base | 30 curated AI/ML docs in pgvector | Covers all major topics |
 
 ## Architecture Decisions
 
 | Decision | Rationale |
 |----------|-----------|
 | Own agent orchestration (no LangChain) | Understand fundamentals, less complexity, Vercel AI SDK handles it |
-| Vercel AI SDK over raw @google/generative-ai | Streaming protocol, useChat hook, tool calling all handled |
+| Vercel AI SDK v7 | Required for Gemini thought signatures, tool calling, UIMessage streaming |
 | Supabase pgvector over external vector DB | One service, free, 500MB sufficient |
-| Gemini 3.5 Flash over 2.0/2.5/1.5 | Only model that works on the fresh API key (others return 404) |
-| Groq GPT-OSS over Llama | Llama models moved to Enterprise-only on Groq (June 2026) |
-| Upstash Redis over in-memory rate limiting | Persists across Vercel cold starts (learned from resume tool) |
+| GPT-OSS 20B on Groq (primary) | Fast (1000 t/s), token-efficient, supports tool calling |
+| 5-key Groq rotation | Multiplies free tier (200K TPD × 5 = 1M TPD total) |
+| Gemini as last-resort fallback | Only 20 RPD free, but better than nothing |
+| Raw Gemini embedding API | text-embedding-004 unavailable; gemini-embedding-001 needs outputDimensionality |
+| react-markdown + remark-gfm | Proper markdown rendering (tables, code, links) |
+| marked (for clipboard/PDF) | Converts markdown to HTML for rich copy + print-to-PDF |
+| Browser print dialog for PDF | html2pdf.js was unreliable in Next.js; native print is 100% reliable |
+| Upstash Redis for rate limiting | Persists across Vercel cold starts |
 | Tiered search (Tavily → Google CSE) | Maximize quality within free tier budget |
-| Upstash Redis over in-memory rate limiting | Persists across Vercel cold starts (learned from resume tool) |
-| Tiered search (Tavily → Google CSE) | Maximize quality within free tier budget |
-| LLM-as-judge over manual review | Can't manually check every response at scale |
 | Dark theme only | Intentional brand choice, reduces complexity |
-| AI SDK v7 upgrade over staying on v4 | Gemini 3.x requires thought signatures; only v7 @ai-sdk/google supports it |
-| Groq primary over Gemini primary | Gemini free tier reduced to 20 RPD — completely impractical for production |
-| Raw Gemini embedding API over AI SDK embed() | text-embedding-004 unavailable; gemini-embedding-001 needs outputDimensionality param |
-| react-markdown over custom renderer | Proper markdown rendering (tables, code, links) with minimal code |
 
 ## Services & Credentials
 
@@ -81,42 +75,43 @@
 
 ## Open Items
 
-- [ ] Create Supabase database schema (Phase 1)
-- [ ] Set up RLS policies
-- [ ] Build auth flow (login/signup/guest)
-- [ ] Set ADMIN_USER_ID after first signup
-- [ ] Enable Google OAuth in Supabase
-- [ ] Configure BigRock DNS CNAME for subdomain (if not auto-detected)
+- [x] ~~Create Supabase database schema (Phase 1)~~
+- [x] ~~Set up RLS policies~~
+- [x] ~~Build auth flow (login/signup/guest)~~
+- [ ] Set ADMIN_USER_ID after first signup (user hasn't done this yet)
+- [x] ~~Enable Google OAuth in Supabase~~
+- [x] ~~Configure DNS for subdomain~~
+- [ ] Add robots.txt + favicon.ico (Phase 7 polish)
+- [ ] Message persistence to Supabase (Phase 4)
+- [ ] Conversation sidebar (Phase 4)
 
 ## Important Context for Future Sessions
 
 1. Git email must be `thetabishbot@gmail.com` for Vercel deploys
-2. BigRock DNS can take 4-6 hours to propagate
-3. `.npmrc` with `legacy-peer-deps=true` is required for builds
-4. Tailwind must stay on v3.4 (v4 breaks PostCSS with Next 14)
-5. ESLint must stay on v8 (v9 conflicts with eslint-config-next@14)
-6. Documentation .md files should be gitignored (matches existing project pattern)
-7. Vercel auto-deploys on push to main
-8. Supabase project ref: xwhafsabhdkzswkwhvin (note: wh not wf)
-9. Upstash region: Mumbai (ap-south-1)
-10. Google CSE cx: 40f0e594525794542
-11. "Search the entire web" toggle is deprecated in CSE UI but API searches everything anyway
-12. ADMIN_USER_ID is empty until first signup — get from Supabase Auth → Users after signing up
-13. Only `gemini-3.5-flash` works on the current API key (others return 404 NotFound)
-14. Groq Llama models are Enterprise-only since June 2026 — use `openai/gpt-oss-120b` instead
-15. Vercel AI SDK is now on v7.0.79 — `ai/react` moved to `@ai-sdk/react`, `parameters` → `inputSchema`, `maxTokens` → `maxOutputTokens`, `maxSteps` → `stopWhen: isStepCount(n)`
+2. `.npmrc` with `legacy-peer-deps=true` is required for builds
+3. Tailwind must stay on v3.4 (v4 breaks PostCSS with Next 14)
+4. ESLint must stay on v8 (v9 conflicts with eslint-config-next@14)
+5. Vercel auto-deploys on push to main
+6. Supabase project ref: xwhafsabhdkzswkwhvin
+7. Upstash region: Mumbai (ap-south-1)
+8. Google CSE cx: 40f0e594525794542
+9. ADMIN_USER_ID is empty — set it after checking Supabase Auth → Users
+10. Primary model: `openai/gpt-oss-20b` on Groq (1000 t/s, 200K TPD per key)
+11. 5 Groq API keys configured (GROQ_API_KEY through GROQ_API_KEY_5) — fallback rotation
+12. Groq free tier: 200K tokens/day per key, 250K tokens/min, 1K requests/min
+13. Gemini 3.5 Flash: only 20 RPD free — last-resort fallback only
+14. AI SDK v7.0.79: `ai/react` → `@ai-sdk/react`, `parameters` → `inputSchema`, `maxTokens` → `maxOutputTokens`, `maxSteps` → `stopWhen: isStepCount(n)`
+15. AI SDK v7 useChat sends `parts` format → route uses `convertToModelMessages()` to convert
 16. `NEXT_PUBLIC_` env vars on Vercel must be type "Config" not "Secret"
-17. Google OAuth consent screen shows supabase.co URL — normal for free tier
-18. Supabase free tier email rate limit: 3/hour (confirmation emails may be slow)
-19. Google Cloud free trial expires Nov 17, 2026 — UPI disabled so no accidental charges
-20. Cold starts on Vercel can make first request slow — subsequent requests are fast
-21. Gemini 3.5 Flash free tier is only 20 RPD now — completely unusable as primary model
-22. Gemini 3.x models require "thought signatures" for tool calling — old SDK versions can't do this
-23. `gemini-embedding-001` is the available embedding model (not text-embedding-004), outputs 3072d by default, use `outputDimensionality: 768` to match DB
-24. AI SDK v7 useChat sends messages with `parts` format, route must use `convertToModelMessages()` to convert
-25. Supabase knowledge_docs table needed explicit `GRANT ALL TO service_role` for seed script to work
-26. GPT-OSS 120B on Groq supports tool calling and reasoning — confirmed working with AI SDK v7
-27. `@ai-sdk/react` is a separate package in v7 (useChat, useCompletion moved out of `ai/react`)
+17. `gemini-embedding-001` outputs 3072d by default — use `outputDimensionality: 768` to match DB VECTOR(768)
+18. Supabase tables need `GRANT ALL TO service_role` for service-key writes (run once in SQL Editor)
+19. Groq errors happen mid-stream — fallback works for pre-stream failures, mid-stream shows error message
+20. `html2pdf.js` doesn't work in Next.js — use browser print dialog instead (opens new tab with styled HTML)
+21. Google Docs ignores `<style>` tags — clipboard copy must use inline styles on every element
+22. Prompt has strict rules: no LaTeX, no TL;DR/Bottom line, use Summary/Key takeaway, always web_search for news
+23. System prompt injects today's date dynamically via `{{TODAY}}` placeholder
+24. maxOutputTokens set to 2048 to conserve daily token budget
+25. Google Cloud free trial expires Nov 17, 2026
 
 ## Session Log
 
@@ -210,33 +205,43 @@
 - Added react-markdown + remark-gfm for proper markdown rendering
 - Moved copy button below message (always visible, bottom-left)
 - Replaced error toast with inline chat error message
+- Added Copy (rich HTML for Google Docs) + PDF (browser print dialog) buttons
+- Upgraded AI SDK: 4.3→7.0, @ai-sdk/google 1.2→4.0, @ai-sdk/groq 1.2→4.0
+- Switched model: Gemini → GPT-OSS 120B → GPT-OSS 20B (final)
+- Added 5-key Groq fallback rotation
+- Fixed: merged prompts issue (clearError before new send)
+- Fixed: error responses now use UIMessage stream format (not raw JSON)
+- Fixed: table borders in clipboard copy (inline styles for Google Docs)
+- Fixed: LaTeX stripping on client side
+- Prompt rules: no TL;DR, no LaTeX, always web_search for news, today's date injected
 
 **Critical issues discovered and resolved:**
-1. `text-embedding-004` not available on API key → switched to `gemini-embedding-001`
-2. `gemini-embedding-001` outputs 3072 dimensions by default → set `outputDimensionality: 768`
-3. Supabase `knowledge_docs` table needed `GRANT ALL TO service_role` for write access
-4. Gemini 3.5 Flash free tier reduced to 20 RPD → switched primary to Groq GPT-OSS 120B
-5. Gemini 3.x requires "thought signatures" for tool calling → old @ai-sdk/google@1.x can't do this
-6. Upgraded entire AI SDK stack: ai@4.3→7.0, @ai-sdk/google@1.2→4.0, @ai-sdk/groq@1.2→4.0
-7. AI SDK v7 breaking changes: parameters→inputSchema, maxTokens→maxOutputTokens, maxSteps→stopWhen, useChat moved to @ai-sdk/react, messages use `parts` format
-8. v7 useChat client sends UIMessage format (parts) but streamText needs ModelMessages → added `convertToModelMessages()`
-9. `toDataStreamResponse()` → `toUIMessageStreamResponse()` in v7
+1. `text-embedding-004` not available → `gemini-embedding-001` with `outputDimensionality: 768`
+2. Supabase needed `GRANT ALL TO service_role` for service-key writes
+3. Gemini 3.5 Flash free tier only 20 RPD → switched to Groq GPT-OSS
+4. Gemini 3.x requires "thought signatures" → forced AI SDK v7 upgrade
+5. AI SDK v7 breaking changes: parameters→inputSchema, useChat→@ai-sdk/react, parts format
+6. `convertToModelMessages()` needed to bridge v7 client↔server format mismatch
+7. html2pdf.js produced blank PDFs → switched to browser print dialog
+8. Google Docs strips `<style>` tags → inline styles on every element for clipboard
+9. GPT-OSS 120B too token-hungry (200K TPD exhausted fast) → switched to 20B
+10. Groq mid-stream errors can't be retried (HTTP streaming limitation)
 
-**Packages added:**
-- react-markdown@9.0.1, remark-gfm@4.0.0 (markdown rendering)
-- @ai-sdk/react@4.0.82 (useChat hook, split from ai in v5+)
-- dotenv, tsx (dev deps for seed script)
+**Packages (final state):**
+- ai@7.0.79, @ai-sdk/google@4.0.51, @ai-sdk/groq@4.0.31, @ai-sdk/react@4.0.82
+- react-markdown@9.0.1, remark-gfm@4.0.0, marked@15.0.4
+- mathjs@13.0.0, dotenv, tsx (dev)
 
-**Current state of the live app:**
-- Landing page ✓
-- Chat with Groq GPT-OSS 120B streaming ✓
+**Current state of the live app (research-agent.tabishbot.com):**
+- Chat with Groq GPT-OSS 20B (5-key rotation) ✓
 - Tool calling: calculator, knowledge search, web search ✓
 - Knowledge base: 30 docs embedded in pgvector ✓
 - Markdown rendering (tables, code, headers, links) ✓
-- Google OAuth login ✓
-- Email signup ✓
-- Copy button (below message, always visible) ✓
-- Inline error messages (in chat, not toast) ✓
-- Rate limiting (Upstash Redis) ✓
-- Guest access ✓
-- Gemini fallback configured (20 RPD limit) ✓
+- Copy button: copies rich HTML (formatted in Google Docs) ✓
+- PDF button: opens print dialog with styled HTML ✓
+- Google OAuth + email signup ✓
+- Rate limiting: 60/hr user, 10/day guest ✓
+- Inline error messages ✓
+- Web search forced for news/recent queries ✓
+- Dynamic date injection in system prompt ✓
+- Gemini as last-resort fallback ✓
