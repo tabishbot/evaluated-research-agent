@@ -1,17 +1,28 @@
 'use client';
 
 import { createClient } from '@/lib/supabase/client';
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
-export default function LoginPage() {
+function LoginContent() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
   const supabase = createClient();
+
+  // Show friendly message for OAuth errors redirected from landing page
+  useEffect(() => {
+    const errParam = searchParams.get('error');
+    if (errParam === 'session_expired') {
+      setError('Your sign-in session expired. Please try again.');
+    } else if (errParam === 'auth_callback_failed') {
+      setError('Sign-in failed. Please try again.');
+    }
+  }, [searchParams]);
 
   async function handleEmailLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -132,5 +143,13 @@ export default function LoginPage() {
         </p>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>}>
+      <LoginContent />
+    </Suspense>
   );
 }

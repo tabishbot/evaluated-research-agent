@@ -1,17 +1,27 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { useSearchParams, useRouter } from 'next/navigation';
 
-export default function Home() {
+function HomeContent() {
   const [user, setUser] = useState<{ email?: string } | null | undefined>(undefined);
+  const searchParams = useSearchParams();
+  const router = useRouter();
 
   useEffect(() => {
+    // If Supabase redirected back with an OAuth error, send to login with a clean message
+    const error = searchParams.get('error');
+    if (error) {
+      router.replace('/login?error=session_expired');
+      return;
+    }
+
     const supabase = createClient();
     supabase.auth.getUser().then(({ data }) => {
       setUser(data.user ? { email: data.user.email || undefined } : null);
     });
-  }, []);
+  }, [searchParams, router]);
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center p-8">
@@ -87,5 +97,13 @@ export default function Home() {
         <span>Built by <a href="https://tabishbot.com" className="text-primary hover:underline">tabishbot</a></span>
       </footer>
     </main>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={<div className="flex min-h-dvh items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>}>
+      <HomeContent />
+    </Suspense>
   );
 }
