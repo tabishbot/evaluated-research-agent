@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth';
-import { listConversations, createConversation, deleteConversation } from '@/lib/db/conversations';
+import { listConversations, createConversation, deleteConversation, updateConversation } from '@/lib/db/conversations';
 
 /**
  * GET /api/conversations — List user's conversations
@@ -91,6 +91,56 @@ export async function DELETE(req: Request) {
     console.error('[api/conversations] DELETE error:', error);
     return NextResponse.json(
       { error: 'Failed to delete conversation' },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * PATCH /api/conversations — Rename a conversation
+ * Body: { id: string, title: string }
+ */
+export async function PATCH(req: Request) {
+  try {
+    const authContext = await getAuthContext();
+    const body = await req.json();
+    const { id, title } = body;
+
+    if (!id || !title) {
+      return NextResponse.json(
+        { error: 'Conversation ID and title required' },
+        { status: 400 }
+      );
+    }
+
+    // Verify ownership by checking the conversation exists for this user
+    const conversations = await listConversations({
+      userId: authContext.userId,
+      guestSessionId: authContext.userId ? null : authContext.guestSessionId,
+      limit: 100,
+    });
+
+    const owns = conversations.some((c) => c.id === id);
+    if (!owns) {
+      return NextResponse.json(
+        { error: 'Conversation not found' },
+        { status: 404 }
+      );
+    }
+
+    const updated = await updateConversation(id, { title: title.trim().slice(0, 100) });
+    if (!updated) {
+      return NextResponse.json(
+        { error: 'Failed to rename conversation' },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('[api/conversations] PATCH error:', error);
+    return NextResponse.json(
+      { error: 'Failed to rename conversation' },
       { status: 500 }
     );
   }

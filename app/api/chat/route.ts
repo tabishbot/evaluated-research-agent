@@ -213,11 +213,9 @@ export async function POST(req: Request) {
               maxRetries: 0, // Don't retry same key — our fallback logic handles rotation
             });
 
-            // Buffer-then-flush strategy:
-            // Buffer all stream chunks. If the stream completes successfully,
-            // flush everything to the writer. If it errors mid-stream (e.g. 429
-            // on tool-call step), discard and try the next model.
-            let streamError: string | null = null;
+            // Real-time streaming: pipe chunks directly to the client.
+            // Circuit breaker already skips exhausted keys, so mid-stream 429s are rare.
+            // If one occurs, the onError handler shows the user a message gracefully.
 
             const uiStream = toUIMessageStream({
               stream: result.stream,
@@ -225,8 +223,11 @@ export async function POST(req: Request) {
               onError: (error) => {
                 const msg = error instanceof Error ? error.message : String(error);
                 console.error(`[api/chat] Mid-stream error on key ${keyIndex + 1}:`, msg.slice(0, 150));
-                streamError = msg;
-                if (msg.includes('429') || msg.includes('rate_limit')) {
+                // Mark key as failed for circuit breaker
+                if (keyIndex >= 0 && (msg.toLowerCase().includes('429') || msg.toLowerCase().includes('rate limit'))) {
+                  markKeyFailed(keyIndex);
+                }
+                if (msg.includes('429') || msg.includes('rate_limit') || msg.toLowerCase().includes('rate limit')) {
                   return 'AI model capacity reached. Please wait a moment and try again.';
                 }
                 return 'Something went wrong. Please try again.';
@@ -234,36 +235,21 @@ export async function POST(req: Request) {
             });
 
             const reader = uiStream.getReader();
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const buffer: any[] = [];
 
-            // Read all chunks into buffer
+            // Try reading the first chunk to verify the model works
+            const first = await reader.read();
+            if (first.done) {
+              continue; // Empty stream — try next key
+            }
+
+            // First chunk succeeded — commit to this model, stream in real-time
+            writer.write(first.value);
+
+            // Pipe the rest directly to the client
             while (true) {
               const { done, value } = await reader.read();
               if (done) break;
-              buffer.push(value);
-            }
-
-            // If there was a mid-stream error (429, etc), try next model
-            if (streamError) {
-              const errMsg = streamError as string;
-              const errLower = errMsg.toLowerCase();
-              if (errLower.includes('429') || errLower.includes('rate_limit') || errLower.includes('rate limit') || errLower.includes('resource_exhausted')) {
-                console.warn(`[api/chat] Key ${keyIndex + 1} mid-stream rate limit, trying next...`);
-                // Mark this key as failed in circuit breaker
-                if (keyIndex >= 0) markKeyFailed(keyIndex);
-                lastError = 'All AI models are currently at capacity. Please wait 30 seconds and try again.';
-                continue; // Try next model
-              }
-              // Non-rate-limit mid-stream error — still try next model
-              console.warn(`[api/chat] Key ${keyIndex + 1} mid-stream error: ${errMsg.slice(0, 100)}`);
-              lastError = 'Something went wrong. Please try again.';
-              continue;
-            }
-
-            // Stream completed — flush buffer to writer
-            for (const chunk of buffer) {
-              writer.write(chunk);
+              writer.write(value);
             }
 
             // Mark key as healthy (it worked!)

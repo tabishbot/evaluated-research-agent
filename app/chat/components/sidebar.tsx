@@ -14,7 +14,7 @@ type SidebarProps = {
   onNewChat: () => void;
   isOpen: boolean;
   onClose: () => void;
-  refreshTrigger: number; // increment to force refresh
+  refreshTrigger: number;
 };
 
 export default function Sidebar({
@@ -27,6 +27,9 @@ export default function Sidebar({
 }: SidebarProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [menuOpen, setMenuOpen] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
 
   const fetchConversations = useCallback(async () => {
     try {
@@ -60,9 +63,17 @@ export default function Sidebar({
     return () => clearInterval(interval);
   }, [isOpen, fetchConversations]);
 
-  async function handleDelete(e: React.MouseEvent, id: string) {
-    e.stopPropagation();
+  // Close menu when clicking elsewhere
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleClick() { setMenuOpen(null); }
+    document.addEventListener('click', handleClick);
+    return () => document.removeEventListener('click', handleClick);
+  }, [menuOpen]);
+
+  async function handleDelete(id: string) {
     if (!confirm('Delete this conversation?')) return;
+    setMenuOpen(null);
 
     try {
       const res = await fetch('/api/conversations', {
@@ -73,13 +84,44 @@ export default function Sidebar({
 
       if (res.ok) {
         setConversations((prev) => prev.filter((c) => c.id !== id));
-        // If we deleted the current conversation, start a new chat
         if (id === currentConversationId) {
           onNewChat();
         }
       }
     } catch (err) {
       console.error('Failed to delete conversation:', err);
+    }
+  }
+
+  function startRename(id: string, currentTitle: string) {
+    setMenuOpen(null);
+    setRenaming(id);
+    setRenameValue(currentTitle || '');
+  }
+
+  async function submitRename(id: string) {
+    const newTitle = renameValue.trim();
+    if (!newTitle) {
+      setRenaming(null);
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/conversations', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, title: newTitle }),
+      });
+
+      if (res.ok) {
+        setConversations((prev) =>
+          prev.map((c) => (c.id === id ? { ...c, title: newTitle } : c))
+        );
+      }
+    } catch (err) {
+      console.error('Failed to rename:', err);
+    } finally {
+      setRenaming(null);
     }
   }
 
@@ -146,32 +188,86 @@ export default function Sidebar({
                 <div
                   key={conv.id}
                   onClick={() => {
-                    onSelectConversation(conv.id);
-                    onClose();
+                    if (renaming !== conv.id) {
+                      onSelectConversation(conv.id);
+                      onClose();
+                    }
                   }}
-                  className={`group flex items-center justify-between rounded-lg px-3 py-2.5 cursor-pointer transition-colors ${
+                  className={`group relative flex items-center justify-between rounded-lg px-3 py-2.5 cursor-pointer transition-colors ${
                     conv.id === currentConversationId
                       ? 'bg-muted text-foreground'
                       : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
                   }`}
                 >
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm truncate">
-                      {conv.title || 'New Chat'}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {formatDate(conv.updated_at)}
-                    </p>
+                    {renaming === conv.id ? (
+                      <input
+                        autoFocus
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onBlur={() => submitRename(conv.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') submitRename(conv.id);
+                          if (e.key === 'Escape') setRenaming(null);
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full text-sm bg-background border border-border rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-primary/50"
+                      />
+                    ) : (
+                      <>
+                        <p className="text-sm truncate">
+                          {conv.title || 'New Chat'}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {formatDate(conv.updated_at)}
+                        </p>
+                      </>
+                    )}
                   </div>
-                  <button
-                    onClick={(e) => handleDelete(e, conv.id)}
-                    className="hidden group-hover:block ml-2 p-1 rounded text-muted-foreground hover:text-red-400 transition-colors"
-                    title="Delete"
-                  >
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                  </button>
+
+                  {/* 3-dot menu button */}
+                  {renaming !== conv.id && (
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMenuOpen(menuOpen === conv.id ? null : conv.id);
+                        }}
+                        className="hidden group-hover:flex ml-2 p-1 rounded text-muted-foreground hover:text-foreground transition-colors items-center"
+                        title="Options"
+                      >
+                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                          <circle cx="12" cy="5" r="1.5" />
+                          <circle cx="12" cy="12" r="1.5" />
+                          <circle cx="12" cy="19" r="1.5" />
+                        </svg>
+                      </button>
+
+                      {/* Dropdown menu */}
+                      {menuOpen === conv.id && (
+                        <div className="absolute right-0 top-full mt-1 w-32 rounded-lg border border-border bg-card shadow-lg z-50">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startRename(conv.id, conv.title || '');
+                            }}
+                            className="w-full px-3 py-2 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground rounded-t-lg transition-colors"
+                          >
+                            Rename
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(conv.id);
+                            }}
+                            className="w-full px-3 py-2 text-left text-xs text-red-400 hover:bg-muted rounded-b-lg transition-colors"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
