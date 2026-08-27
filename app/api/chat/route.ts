@@ -185,6 +185,7 @@ export async function POST(req: Request) {
               maxOutputTokens: 2048,
               temperature: 0.7,
               timeout: 45000,
+              maxRetries: 0, // Don't retry same key — our fallback logic handles rotation
             });
 
             // Convert to UI stream
@@ -249,7 +250,7 @@ export async function POST(req: Request) {
             return; // Success
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);
-            console.warn(`[api/chat] Model ${i + 1}/${allModels.length} failed:`, msg.slice(0, 200));
+            console.warn(`[api/chat] Model ${i + 1}/${allModels.length} failed (key ${i + 1}):`, msg.slice(0, 200));
 
             if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('rate_limit')) {
               lastError = 'All AI models are currently at capacity. Please wait 30 seconds and try again.';
