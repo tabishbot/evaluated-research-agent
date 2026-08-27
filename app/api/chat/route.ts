@@ -168,7 +168,6 @@ export async function POST(req: Request) {
     const stream = createUIMessageStream({
       execute: async ({ writer }) => {
         let lastError: string = 'Something went wrong. Please try again.';
-        let fullResponseText = '';
 
         for (let i = 0; i < allModels.length; i++) {
           const model = allModels[i];
@@ -209,24 +208,22 @@ export async function POST(req: Request) {
             // First chunk succeeded — commit to this model
             writer.write(first.value);
 
-            // Collect text for persistence
-            if (first.value && typeof first.value === 'string') {
-              fullResponseText += first.value;
-            }
-
             // Pipe the rest
             while (true) {
               const { done, value } = await reader.read();
               if (done) break;
               writer.write(value);
-              if (value && typeof value === 'string') {
-                fullResponseText += value;
-              }
             }
 
-            // 13. Post-stream: persist assistant response (fire and forget)
+            // 13. Post-stream: persist assistant response
+            // Use result.text which resolves after the full stream
             if (conversationId) {
-              persistAssistantMessage(conversationId, result, fullResponseText);
+              // Don't await — let it run in the background
+              // But we need to keep the result reference alive
+              const resultRef = result;
+              setTimeout(() => {
+                persistAssistantMessage(conversationId!, resultRef);
+              }, 100);
             }
 
             return; // Success
@@ -270,11 +267,10 @@ export async function POST(req: Request) {
  * Also triggers summarization if needed. Runs async (fire-and-forget).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function persistAssistantMessage(conversationId: string, result: any, _streamText: string) {
+async function persistAssistantMessage(conversationId: string, result: any) {
   try {
-    // Get the full text from the result
-    const text = await result.text;
-    const content = text || _streamText;
+    // result.text is a Promise that resolves to the full generated text
+    const content = await result.text;
 
     if (content && content.trim()) {
       await saveMessage({
@@ -290,6 +286,8 @@ async function persistAssistantMessage(conversationId: string, result: any, _str
       summarizeIfNeeded(conversationId).catch((err) => {
         console.error('[api/chat] Summarization error:', err);
       });
+    } else {
+      console.warn('[api/chat] Empty response text, not persisting.');
     }
   } catch (err) {
     console.error('[api/chat] Failed to persist assistant message:', err);

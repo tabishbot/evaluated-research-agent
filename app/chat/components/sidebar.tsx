@@ -14,6 +14,7 @@ type SidebarProps = {
   onNewChat: () => void;
   isOpen: boolean;
   onClose: () => void;
+  refreshTrigger: number; // increment to force refresh
 };
 
 export default function Sidebar({
@@ -22,6 +23,7 @@ export default function Sidebar({
   onNewChat,
   isOpen,
   onClose,
+  refreshTrigger,
 }: SidebarProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,6 +45,13 @@ export default function Sidebar({
   useEffect(() => {
     fetchConversations();
   }, [fetchConversations]);
+
+  // Refresh when refreshTrigger changes (new conversation created)
+  useEffect(() => {
+    if (refreshTrigger > 0) {
+      fetchConversations();
+    }
+  }, [refreshTrigger, fetchConversations]);
 
   // Refresh when a conversation might have been created (poll every 10s when open)
   useEffect(() => {

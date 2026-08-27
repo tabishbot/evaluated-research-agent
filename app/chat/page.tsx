@@ -13,6 +13,7 @@ export default function ChatPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState<{ email?: string } | null>(null);
   const [showMenu, setShowMenu] = useState(false);
+  const [sidebarRefresh, setSidebarRefresh] = useState(0);
 
   // Use a ref for conversationId so the transport always reads the latest value
   const conversationIdRef = useRef<string | null>(null);
@@ -26,8 +27,10 @@ export default function ChatPage() {
       const response = await fetch(url, options);
       // Capture conversation ID from response header
       const newConvId = response.headers.get('X-Conversation-Id');
-      if (newConvId) {
+      if (newConvId && newConvId !== conversationIdRef.current) {
         setConversationId(newConvId);
+        // Trigger sidebar refresh when a new conversation is created
+        setSidebarRefresh((n) => n + 1);
       }
       return response;
     },
@@ -175,6 +178,7 @@ export default function ChatPage() {
         onNewChat={handleNewChat}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        refreshTrigger={sidebarRefresh}
       />
 
       {/* Main chat area */}

@@ -60,7 +60,7 @@ export async function checkRateLimit(authContext: AuthContext): Promise<RateLimi
   if (!result.success) {
     const message = authContext.isAuthenticated
       ? "You've reached the hourly limit (60 messages). Please wait a few minutes."
-      : "You've reached the daily guest limit (10 messages). Sign up for more.";
+      : "You've reached the daily guest limit. Sign up for more.";
     return {
       allowed: false,
       remaining: result.remaining,
