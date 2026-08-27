@@ -92,6 +92,13 @@ async function runTestCase(
 
       // Consume the full response
       const text = await result.text;
+
+      // If response is empty, this model likely failed mid-stream — try next
+      if (!text || text.trim().length === 0) {
+        if (keyIndex >= 0) markKeyFailed(keyIndex);
+        continue;
+      }
+
       const steps = await result.steps;
 
       // Extract tools used
