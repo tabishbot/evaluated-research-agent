@@ -98,7 +98,18 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-foreground mb-3">10. Changes</h2>
+            <h2 className="text-lg font-semibold text-foreground mb-3">10. Cookies</h2>
+            <p>
+              The Service uses essential cookies for authentication and security. By using the Service, you
+              acknowledge that these cookies are necessary for it to function. No tracking or advertising cookies
+              are used. See our{' '}
+              <a href="/privacy#cookies" className="text-primary hover:underline">Privacy Policy</a>{' '}
+              for full details.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-foreground mb-3">11. Changes</h2>
             <p>
               These terms may be updated at any time. Continued use of the Service after changes constitutes
               acceptance of the new terms.
@@ -106,7 +117,7 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-foreground mb-3">11. Contact</h2>
+            <h2 className="text-lg font-semibold text-foreground mb-3">12. Contact</h2>
             <p>
               For questions about these terms, contact:{' '}
               <a href="mailto:support@tabishbot.com" className="text-primary hover:underline">

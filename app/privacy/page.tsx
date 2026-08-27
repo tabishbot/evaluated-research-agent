@@ -82,8 +82,49 @@ export default function PrivacyPage() {
             </ul>
           </section>
 
+          <section id="cookies">
+            <h2 className="text-lg font-semibold text-foreground mb-3">8. Cookies</h2>
+            <p className="mb-3">
+              This site uses only <strong className="text-foreground">essential cookies</strong> required for the Service to function.
+              We do not use any tracking, analytics, or advertising cookies.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border border-border rounded-lg">
+                <thead>
+                  <tr className="bg-muted/50">
+                    <th className="px-3 py-2 text-left font-semibold text-foreground border-b border-border">Cookie</th>
+                    <th className="px-3 py-2 text-left font-semibold text-foreground border-b border-border">Purpose</th>
+                    <th className="px-3 py-2 text-left font-semibold text-foreground border-b border-border">Duration</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-b border-border">
+                    <td className="px-3 py-2 font-mono">sb-*-auth-token</td>
+                    <td className="px-3 py-2">Authentication session (Supabase)</td>
+                    <td className="px-3 py-2">Session / 1 hour</td>
+                  </tr>
+                  <tr className="border-b border-border">
+                    <td className="px-3 py-2 font-mono">guest_session_id</td>
+                    <td className="px-3 py-2">Identifies guest users for rate limiting</td>
+                    <td className="px-3 py-2">Session (cleared on browser close)</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 font-mono">csrf_token</td>
+                    <td className="px-3 py-2">Prevents cross-site request forgery attacks</td>
+                    <td className="px-3 py-2">24 hours</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3">
+              Since these cookies are strictly necessary for the Service to operate securely, they are set without
+              requiring consent under GDPR Article 6(1)(f) and the ePrivacy Directive. You can disable cookies in your
+              browser settings, but this will prevent the Service from functioning correctly.
+            </p>
+          </section>
+
           <section>
-            <h2 className="text-lg font-semibold text-foreground mb-3">8. Your Rights</h2>
+            <h2 className="text-lg font-semibold text-foreground mb-3">9. Your Rights</h2>
             <p>
               You can request deletion of your data by contacting{' '}
               <a href="mailto:support@tabishbot.com" className="text-primary hover:underline">
@@ -94,7 +135,7 @@ export default function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-foreground mb-3">9. Changes</h2>
+            <h2 className="text-lg font-semibold text-foreground mb-3">10. Changes</h2>
             <p>
               This policy may be updated occasionally. Changes will be reflected by updating the &ldquo;Last updated&rdquo;
               date above.
@@ -102,7 +143,7 @@ export default function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-foreground mb-3">10. Contact</h2>
+            <h2 className="text-lg font-semibold text-foreground mb-3">11. Contact</h2>
             <p>
               For questions about this policy, contact:{' '}
               <a href="mailto:support@tabishbot.com" className="text-primary hover:underline">

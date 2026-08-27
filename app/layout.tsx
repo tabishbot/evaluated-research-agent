@@ -62,6 +62,8 @@ export const metadata: Metadata = {
   },
 };
 
+import CookieNotice from '@/app/chat/components/cookie-notice';
+
 export default function RootLayout({
   children,
 }: {
@@ -74,6 +76,7 @@ export default function RootLayout({
       </head>
       <body className={`${inter.className} bg-background text-foreground`}>
         {children}
+        <CookieNotice />
       </body>
     </html>
   );
