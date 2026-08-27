@@ -114,7 +114,7 @@ You have access to these tools — use them proactively:
 
 export function getSystemPrompt(
   version: string = CURRENT_PROMPT_VERSION,
-  context?: { memories?: string; summary?: string }
+  context?: { memories?: string; summary?: string; episodes?: string }
 ): string {
   const prompt = systemPrompts[version as keyof typeof systemPrompts];
   if (!prompt) {
@@ -127,6 +127,11 @@ export function getSystemPrompt(
   // Inject user memories if available
   if (context?.memories) {
     result += `\n\n## User Memories\nThe user has asked you to remember the following. Use this information to personalize your responses:\n${context.memories}`;
+  }
+
+  // Inject episodic memories (past conversation summaries) if available
+  if (context?.episodes) {
+    result += `\n\n## Relevant Past Conversations\nThese are summaries of past conversations with this user that may be relevant to the current topic:\n${context.episodes}`;
   }
 
   // Inject conversation summary if available

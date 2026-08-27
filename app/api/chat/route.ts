@@ -12,9 +12,11 @@ import { saveMessage, loadRecentMessages } from '@/lib/db/messages';
 import { getFormattedMemories } from '@/lib/db/memories';
 import { detectMemoryCommands, processMemoryActions } from '@/lib/ai/memory';
 import { summarizeIfNeeded, CONTEXT_WINDOW } from '@/lib/ai/summarize';
+import { retrieveRelevantEpisodes, storeEpisode, extractImplicitMemories } from '@/lib/ai/episodic-memory';
 import { getHealthyKeyIndices, markKeyFailed, markKeyHealthy } from '@/lib/circuit-breaker';
 import { getCachedResponse, setCachedResponse, getSemanticCachedResponse, setSemanticCachedResponse } from '@/lib/cache';
 import { generateEmbedding } from '@/lib/ai/tools/knowledge-search';
+import { Trace } from '@/lib/tracing';
 
 export const maxDuration = 60;
 
@@ -34,13 +36,21 @@ function streamError(message: string): Response {
 }
 
 export async function POST(req: Request) {
+  const trace = new Trace();
+
   try {
     // 1. Auth
+    const authStep = trace.startStep('auth', 'get_auth_context');
     const authContext = await getAuthContext();
+    trace.endStep(authStep, { userId: authContext.userId || 'guest', isAuthenticated: authContext.isAuthenticated });
 
     // 2. Rate limit
+    const rlStep = trace.startStep('rate_limit', 'check');
     const rateLimitResult = await checkRateLimit(authContext);
+    trace.endStep(rlStep, { allowed: rateLimitResult.allowed });
     if (!rateLimitResult.allowed) {
+      trace.setError('rate_limited');
+      trace.save().catch(() => {});
       return streamError(rateLimitResult.message || "You've reached the rate limit. Please wait.");
     }
 
@@ -63,9 +73,14 @@ export async function POST(req: Request) {
     // Only for first message (no existing conversation) to avoid stale multi-turn responses
     let queryEmbedding: number[] | null = null;
     if (!incomingConversationId && messages.length === 1 && lastContent) {
+      const cacheStep = trace.startStep('cache_check', 'response_cache');
+
       // Try exact match first (cheapest)
       const cachedResponse = await getCachedResponse(lastContent);
       if (cachedResponse) {
+        trace.endStep(cacheStep, { hit: true, type: 'exact' });
+        trace.setCacheHit(true);
+        trace.save().catch(() => {});
         const stream = createUIMessageStream({
           execute: async ({ writer }) => {
             writer.write({ type: 'text-start', id: 'cached-0' });
@@ -81,6 +96,9 @@ export async function POST(req: Request) {
         queryEmbedding = await generateEmbedding(lastContent);
         const semanticHit = await getSemanticCachedResponse(queryEmbedding);
         if (semanticHit) {
+          trace.endStep(cacheStep, { hit: true, type: 'semantic', similarity: semanticHit.similarity });
+          trace.setCacheHit(true);
+          trace.save().catch(() => {});
           const stream = createUIMessageStream({
             execute: async ({ writer }) => {
               writer.write({ type: 'text-start', id: 'cached-0' });
@@ -93,6 +111,8 @@ export async function POST(req: Request) {
       } catch {
         // Embedding failed — continue without semantic cache
       }
+
+      trace.endStep(cacheStep, { hit: false });
     }
 
     // 4. Conversation management — get or create
@@ -121,6 +141,8 @@ export async function POST(req: Request) {
       conversationId = conversation?.id || null;
     }
 
+    trace.setConversationId(conversationId);
+
     // 5. Save user message to DB (async, don't block response)
     let userMessageId: string | null = null;
     if (conversationId) {
@@ -132,9 +154,12 @@ export async function POST(req: Request) {
       userMessageId = savedMsg?.id || null;
     }
 
+    trace.setMessageId(userMessageId);
+
     // 6. Memory detection (authenticated users only)
     let memoryResults: string[] = [];
     if (authContext.userId && lastContent) {
+      const memStep = trace.startStep('memory_detection', 'detect_commands');
       const memoryActions = detectMemoryCommands(lastContent);
       if (memoryActions.length > 0) {
         memoryResults = await processMemoryActions({
@@ -143,9 +168,11 @@ export async function POST(req: Request) {
           sourceMessageId: userMessageId,
         });
       }
+      trace.endStep(memStep, { actionsFound: memoryActions.length, results: memoryResults.length });
     }
 
     // 7. Build context — load stored messages OR use client messages
+    const ctxStep = trace.startStep('context_build', 'load_context');
     let contextMessages;
     if (conversationId) {
       // Load persisted messages for context (last CONTEXT_WINDOW messages)
@@ -178,6 +205,21 @@ export async function POST(req: Request) {
       memories = await getFormattedMemories(authContext.userId);
     }
 
+    // 8.5 Retrieve relevant episodic memories (past conversation context)
+    let episodes = '';
+    if (authContext.userId && lastContent) {
+      try {
+        episodes = await retrieveRelevantEpisodes({
+          userId: authContext.userId,
+          query: lastContent,
+          limit: 3,
+          threshold: 0.7,
+        });
+      } catch {
+        // Episodic retrieval failed — continue without it
+      }
+    }
+
     // 9. Get conversation summary (if exists)
     let summary = '';
     if (conversationId) {
@@ -189,10 +231,18 @@ export async function POST(req: Request) {
       summary = convo?.summary || '';
     }
 
+    trace.endStep(ctxStep, {
+      messageCount: Array.isArray(contextMessages) ? contextMessages.length : 0,
+      hasMemories: !!memories,
+      hasEpisodes: !!episodes,
+      hasSummary: !!summary,
+    });
+
     // 10. Build system prompt with memories and summary
     const system = getSystemPrompt('v2', {
       memories: memories || undefined,
       summary: summary || undefined,
+      episodes: episodes || undefined,
     });
 
     // Add memory action context if any were processed
@@ -222,6 +272,9 @@ export async function POST(req: Request) {
 
         for (let idx = 0; idx < modelsToTry.length; idx++) {
           const { model, keyIndex } = modelsToTry[idx];
+          const modelName = keyIndex >= 0 ? `groq_key_${keyIndex + 1}` : 'gemini';
+          const modelStep = trace.startStep('model_attempt', modelName);
+
           try {
             const result = streamText({
               model,
@@ -261,6 +314,7 @@ export async function POST(req: Request) {
             // Try reading the first chunk to verify the model works
             const first = await reader.read();
             if (first.done) {
+              trace.endStep(modelStep, { success: false, reason: 'empty_stream' });
               continue; // Empty stream — try next key
             }
 
@@ -277,8 +331,13 @@ export async function POST(req: Request) {
             // Mark key as healthy (it worked!)
             if (keyIndex >= 0) markKeyHealthy(keyIndex);
 
+            // Record successful model attempt
+            trace.setModel(modelName);
+            trace.endStep(modelStep, { success: true });
+
             // Cache the response for future identical queries (single-turn only)
             if (convId) {
+              const persistStep = trace.startStep('persistence', 'save_response');
               try {
                 const content = await result.text;
                 if (content && content.trim()) {
@@ -297,22 +356,76 @@ export async function POST(req: Request) {
                       setSemanticCachedResponse(lastContent, queryEmbedding, content.trim());
                     }
                   }
-                  // Summarize if needed (fire and forget — ok to not await this one)
-                  summarizeIfNeeded(convId).catch((err) => {
+                  // Summarize if needed + store episode + extract implicit memories (fire and forget)
+                  summarizeIfNeeded(convId).then((newSummary) => {
+                    if (newSummary && authContext.userId) {
+                      // Store the summary as an episodic memory
+                      storeEpisode({
+                        userId: authContext.userId,
+                        conversationId: convId,
+                        summary: newSummary,
+                      }).catch(() => {});
+                      // Extract implicit memories from the conversation
+                      extractImplicitMemories({
+                        userId: authContext.userId,
+                        conversationId: convId,
+                      }).catch(() => {});
+                    }
+                  }).catch((err) => {
                     console.error('[api/chat] Summarization error:', err);
                   });
+
+                  // Record token usage from the result
+                  try {
+                    const usage = await result.usage;
+                    if (usage) {
+                      trace.setTokens({
+                        prompt: usage.inputTokens,
+                        completion: usage.outputTokens,
+                        total: usage.totalTokens,
+                      });
+                    }
+                  } catch {
+                    // Token usage unavailable — not critical
+                  }
+
+                  // Record tool calls from the result
+                  try {
+                    const steps = await result.steps;
+                    if (steps) {
+                      for (const step of steps) {
+                        if (step.toolCalls && step.toolCalls.length > 0) {
+                          for (const tc of step.toolCalls) {
+                            trace.addToolUsed(tc.toolName);
+                          }
+                        }
+                      }
+                    }
+                  } catch {
+                    // Steps unavailable — not critical
+                  }
+
+                  trace.endStep(persistStep, { saved: true, contentLength: content.trim().length });
                 } else {
+                  trace.endStep(persistStep, { saved: false, reason: 'empty_content' });
                   writer.write({ type: 'error', errorText: 'No response was generated. Please try again.' });
                 }
               } catch (persistErr) {
                 console.error('[api/chat] Failed to persist:', persistErr);
+                trace.endStep(persistStep, { saved: false, reason: 'error' });
               }
             }
+
+            // Save trace (fire and forget)
+            console.log(trace.toSummary());
+            trace.save().catch(() => {});
 
             return; // Success
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);
             console.warn(`[api/chat] Key ${keyIndex + 1} failed:`, msg.slice(0, 200));
+
+            trace.endStep(modelStep, { success: false, reason: msg.slice(0, 200) });
 
             if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('rate_limit') || msg.toLowerCase().includes('rate limit')) {
               if (keyIndex >= 0) markKeyFailed(keyIndex);
@@ -327,6 +440,9 @@ export async function POST(req: Request) {
         }
 
         // All models failed
+        trace.setError(lastError);
+        console.log(trace.toSummary());
+        trace.save().catch(() => {});
         writer.write({ type: 'error', errorText: lastError });
       },
       onError: () => {
@@ -339,9 +455,12 @@ export async function POST(req: Request) {
     if (conversationId) {
       response.headers.set('X-Conversation-Id', conversationId);
     }
+    response.headers.set('X-Request-Id', trace.getRequestId());
     return response;
   } catch (error: unknown) {
     console.error('[api/chat] Unhandled error:', error);
+    trace.setError(error instanceof Error ? error.message : 'unhandled_error');
+    trace.save().catch(() => {});
     return streamError('Something went wrong. Please try again.');
   }
 }
