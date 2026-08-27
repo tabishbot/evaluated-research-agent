@@ -222,11 +222,16 @@ export async function POST(req: Request) {
             // If there was a mid-stream error (429, etc), try next model
             if (streamError) {
               const errMsg = streamError as string;
-              if (errMsg.includes('429') || errMsg.includes('rate_limit') || errMsg.includes('RESOURCE_EXHAUSTED')) {
-                console.warn(`[api/chat] Model ${i + 1} mid-stream 429, trying next key...`);
+              const errLower = errMsg.toLowerCase();
+              if (errLower.includes('429') || errLower.includes('rate_limit') || errLower.includes('rate limit') || errLower.includes('resource_exhausted')) {
+                console.warn(`[api/chat] Model ${i + 1} mid-stream rate limit, trying next key...`);
                 lastError = 'All AI models are currently at capacity. Please wait 30 seconds and try again.';
                 continue; // Try next model
               }
+              // Non-rate-limit mid-stream error — still try next model
+              console.warn(`[api/chat] Model ${i + 1} mid-stream error: ${errMsg.slice(0, 100)}`);
+              lastError = 'Something went wrong. Please try again.';
+              continue;
             }
 
             // Stream completed — flush buffer to writer
