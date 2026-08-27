@@ -178,6 +178,7 @@ export default function ChatPage() {
               >
                 <div className="max-w-[85%]">
                   <div
+                    id={`msg-${message.id}`}
                     className={`rounded-2xl px-4 py-3 ${
                       message.role === 'user'
                         ? 'bg-primary text-primary-foreground'
@@ -194,9 +195,9 @@ export default function ChatPage() {
                       <p className="text-sm whitespace-pre-wrap">{text}</p>
                     )}
                   </div>
-                  {/* Copy button — outside the message, bottom-left, always visible */}
+                  {/* Action buttons — outside the message, bottom-left, always visible */}
                   {message.role === 'assistant' && (
-                    <CopyButton text={text} />
+                    <MessageActions text={text} messageId={message.id} />
                   )}
                 </div>
               </div>
@@ -266,10 +267,11 @@ export default function ChatPage() {
 }
 
 /**
- * Copy button — sits below the message, bottom-left, always visible.
+ * Action buttons below each assistant message — Copy (markdown) + PDF download.
  */
-function CopyButton({ text }: { text: string }) {
+function MessageActions({ text, messageId }: { text: string; messageId: string }) {
   const [copied, setCopied] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
   async function handleCopy() {
     await navigator.clipboard.writeText(text);
@@ -277,13 +279,95 @@ function CopyButton({ text }: { text: string }) {
     setTimeout(() => setCopied(false), 2000);
   }
 
+  async function handlePDF() {
+    setGenerating(true);
+    try {
+      // Dynamically import html2pdf (client-side only)
+      const html2pdf = (await import('html2pdf.js')).default;
+
+      // Find the rendered message element and clone it for PDF
+      const messageEl = document.getElementById(`msg-${messageId}`);
+      if (!messageEl) {
+        // Fallback: create a temporary element from markdown
+        const tempDiv = document.createElement('div');
+        tempDiv.innerHTML = text;
+        document.body.appendChild(tempDiv);
+        await html2pdf()
+          .set({
+            margin: [10, 10, 10, 10],
+            filename: 'response.pdf',
+            html2canvas: { scale: 2 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          })
+          .from(tempDiv)
+          .save();
+        document.body.removeChild(tempDiv);
+        return;
+      }
+
+      // Clone the element to avoid modifying the DOM
+      const clone = messageEl.cloneNode(true) as HTMLElement;
+      // Style for PDF (light theme for readability)
+      clone.style.cssText = 'color: #1a1a1a; background: #fff; padding: 20px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.6; max-width: 800px;';
+      // Fix prose colors for print
+      clone.querySelectorAll('*').forEach((el) => {
+        const htmlEl = el as HTMLElement;
+        htmlEl.style.color = '#1a1a1a';
+        htmlEl.style.borderColor = '#e5e7eb';
+      });
+      clone.querySelectorAll('code').forEach((el) => {
+        el.style.background = '#f3f4f6';
+        el.style.color = '#1a1a1a';
+      });
+      clone.querySelectorAll('pre').forEach((el) => {
+        el.style.background = '#f3f4f6';
+        el.style.border = '1px solid #e5e7eb';
+      });
+      clone.querySelectorAll('th').forEach((el) => {
+        el.style.background = '#f9fafb';
+        el.style.fontWeight = '600';
+      });
+
+      // Temporarily add to DOM for rendering
+      clone.style.position = 'absolute';
+      clone.style.left = '-9999px';
+      document.body.appendChild(clone);
+
+      await html2pdf()
+        .set({
+          margin: [15, 15, 15, 15],
+          filename: 'ai-response.pdf',
+          html2canvas: { scale: 2, useCORS: true },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        })
+        .from(clone)
+        .save();
+
+      document.body.removeChild(clone);
+    } catch (err) {
+      console.error('PDF generation failed:', err);
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   return (
-    <button
-      onClick={handleCopy}
-      className="mt-1 ml-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-      title="Copy response"
-    >
-      {copied ? '✓ Copied' : 'Copy'}
-    </button>
+    <div className="mt-1 ml-1 flex gap-3">
+      <button
+        onClick={handleCopy}
+        className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+        title="Copy as markdown"
+      >
+        {copied ? '✓ Copied' : 'Copy'}
+      </button>
+      <button
+        onClick={handlePDF}
+        disabled={generating}
+        className="text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+        title="Download as PDF"
+      >
+        {generating ? 'Generating...' : 'PDF'}
+      </button>
+    </div>
   );
 }
