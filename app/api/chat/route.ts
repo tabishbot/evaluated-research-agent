@@ -288,44 +288,51 @@ export async function POST(req: Request) {
               maxRetries: 0, // Don't retry same key — our fallback logic handles rotation
             });
 
-            // Real-time streaming: pipe chunks directly to the client.
-            // Circuit breaker already skips exhausted keys, so mid-stream 429s are rare.
-            // If one occurs, the onError handler shows the user a message gracefully.
-
+            // Buffer all chunks before sending to client.
+            // This allows us to retry on the next key if a mid-stream 429 occurs
+            // (e.g., when a tool call triggers a second LLM request that exceeds TPM).
             const uiStream = toUIMessageStream({
               stream: result.stream,
               tools,
-              onError: (error) => {
-                const msg = error instanceof Error ? error.message : String(error);
-                console.error(`[api/chat] Mid-stream error on key ${keyIndex + 1}:`, msg.slice(0, 150));
-                // Mark key as failed for circuit breaker
-                if (keyIndex >= 0 && (msg.toLowerCase().includes('429') || msg.toLowerCase().includes('rate limit'))) {
-                  markKeyFailed(keyIndex);
-                }
-                if (msg.includes('429') || msg.includes('rate_limit') || msg.toLowerCase().includes('rate limit')) {
-                  return 'AI model capacity reached. Please wait a moment and try again.';
-                }
-                return 'Something went wrong. Please try again.';
-              },
             });
 
             const reader = uiStream.getReader();
+            const bufferedChunks: Parameters<typeof writer.write>[0][] = [];
+            let streamError: string | null = null;
 
-            // Try reading the first chunk to verify the model works
-            const first = await reader.read();
-            if (first.done) {
-              trace.endStep(modelStep, { success: false, reason: 'empty_stream' });
-              continue; // Empty stream — try next key
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                bufferedChunks.push(value);
+              }
+            } catch (streamErr) {
+              const msg = streamErr instanceof Error ? streamErr.message : String(streamErr);
+              console.error(`[api/chat] Stream error on key ${keyIndex + 1}:`, msg.slice(0, 150));
+              streamError = msg;
             }
 
-            // First chunk succeeded — commit to this model, stream in real-time
-            writer.write(first.value);
+            // If stream errored (429 mid-stream), mark key failed and try next
+            if (streamError) {
+              if (keyIndex >= 0 && (streamError.toLowerCase().includes('429') || streamError.toLowerCase().includes('rate limit'))) {
+                markKeyFailed(keyIndex);
+              }
+              trace.endStep(modelStep, { success: false, reason: streamError.slice(0, 200) });
+              lastError = streamError.includes('429') || streamError.toLowerCase().includes('rate limit')
+                ? 'All AI models are currently at capacity. Please wait 30 seconds and try again.'
+                : 'Something went wrong. Please try again in a few seconds.';
+              continue; // Try next key
+            }
 
-            // Pipe the rest directly to the client
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              writer.write(value);
+            // If we got no chunks, try next key
+            if (bufferedChunks.length === 0) {
+              trace.endStep(modelStep, { success: false, reason: 'empty_stream' });
+              continue;
+            }
+
+            // Success — flush all buffered chunks to the client
+            for (const chunk of bufferedChunks) {
+              writer.write(chunk);
             }
 
             // Mark key as healthy (it worked!)
