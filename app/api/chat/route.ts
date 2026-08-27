@@ -13,7 +13,8 @@ import { getFormattedMemories } from '@/lib/db/memories';
 import { detectMemoryCommands, processMemoryActions } from '@/lib/ai/memory';
 import { summarizeIfNeeded, CONTEXT_WINDOW } from '@/lib/ai/summarize';
 import { getHealthyKeyIndices, markKeyFailed, markKeyHealthy } from '@/lib/circuit-breaker';
-import { getCachedResponse, setCachedResponse } from '@/lib/cache';
+import { getCachedResponse, setCachedResponse, getSemanticCachedResponse, setSemanticCachedResponse } from '@/lib/cache';
+import { generateEmbedding } from '@/lib/ai/tools/knowledge-search';
 
 export const maxDuration = 60;
 
@@ -60,16 +61,33 @@ export async function POST(req: Request) {
 
     // 3.5 Check response cache — serve instantly for exact repeated queries
     // Only for first message (no existing conversation) to avoid stale multi-turn responses
+    let queryEmbedding: number[] | null = null;
     if (!incomingConversationId && messages.length === 1 && lastContent) {
+      // Try exact match first (cheapest)
       const cachedResponse = await getCachedResponse(lastContent);
       if (cachedResponse) {
-        // Return cached response as a stream
         const stream = createUIMessageStream({
           execute: async ({ writer }) => {
             writer.write({ type: 'text-delta', delta: cachedResponse, id: 'cached-0' });
           },
         });
         return createUIMessageStreamResponse({ stream });
+      }
+
+      // Try semantic cache (needs embedding)
+      try {
+        queryEmbedding = await generateEmbedding(lastContent);
+        const semanticHit = await getSemanticCachedResponse(queryEmbedding);
+        if (semanticHit) {
+          const stream = createUIMessageStream({
+            execute: async ({ writer }) => {
+              writer.write({ type: 'text-delta', delta: semanticHit.response, id: 'cached-0' });
+            },
+          });
+          return createUIMessageStreamResponse({ stream });
+        }
+      } catch {
+        // Embedding failed — continue without semantic cache
       }
     }
 
@@ -270,6 +288,10 @@ export async function POST(req: Request) {
                   // Cache response for exact query match (fire and forget)
                   if (lastContent && content.trim()) {
                     setCachedResponse(lastContent, content.trim());
+                    // Also store in semantic cache if we have the embedding
+                    if (queryEmbedding) {
+                      setSemanticCachedResponse(lastContent, queryEmbedding, content.trim());
+                    }
                   }
                   // Summarize if needed (fire and forget — ok to not await this one)
                   summarizeIfNeeded(convId).catch((err) => {
