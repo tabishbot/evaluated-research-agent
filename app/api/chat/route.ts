@@ -294,6 +294,11 @@ export async function POST(req: Request) {
             const uiStream = toUIMessageStream({
               stream: result.stream,
               tools,
+              onError: (error) => {
+                const msg = error instanceof Error ? error.message : String(error);
+                // Signal that this stream failed — will be caught by our buffer logic
+                throw new Error(msg);
+              },
             });
 
             const reader = uiStream.getReader();
@@ -304,6 +309,11 @@ export async function POST(req: Request) {
               while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
+                // Check if this chunk is an error event
+                if (value && typeof value === 'object' && 'type' in value && value.type === 'error') {
+                  streamError = (value as { errorText?: string }).errorText || 'Unknown stream error';
+                  break;
+                }
                 bufferedChunks.push(value);
               }
             } catch (streamErr) {
