@@ -207,11 +207,15 @@ export default function ChatPage() {
     }
   }
 
-  // Submit on Enter (Shift+Enter for newline)
+  // Submit on Enter (desktop only). Mobile Enter = newline, Shift+Enter = newline on both.
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSubmit();
+      // On mobile (< 768px), Enter inserts a newline (default behavior)
+      const isMobile = window.innerWidth < 768;
+      if (!isMobile) {
+        e.preventDefault();
+        handleSubmit();
+      }
     }
   }
 
