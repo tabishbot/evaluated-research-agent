@@ -58,6 +58,21 @@ export async function POST(req: Request) {
       return streamError('Message must be under 4000 characters.');
     }
 
+    // 3.5 Check response cache — serve instantly for exact repeated queries
+    // Only for first message (no existing conversation) to avoid stale multi-turn responses
+    if (!incomingConversationId && messages.length === 1 && lastContent) {
+      const cachedResponse = await getCachedResponse(lastContent);
+      if (cachedResponse) {
+        // Return cached response as a stream
+        const stream = createUIMessageStream({
+          execute: async ({ writer }) => {
+            writer.write({ type: 'text-delta', delta: cachedResponse, id: 'cached-0' });
+          },
+        });
+        return createUIMessageStreamResponse({ stream });
+      }
+    }
+
     // 4. Conversation management — get or create
     let conversationId = incomingConversationId || null;
 
