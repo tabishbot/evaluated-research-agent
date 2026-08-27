@@ -14,7 +14,7 @@ import { Redis } from '@upstash/redis';
  * On the next request, keys with open circuits are skipped entirely — no wasted time.
  */
 
-const COOLDOWN_SECONDS = 300; // 5 minutes cooldown for exhausted keys
+const COOLDOWN_SECONDS = 60; // 60 seconds — matches Groq TPM reset window
 const KEY_PREFIX = 'cb:groq:';
 
 const redis =

@@ -291,13 +291,16 @@ export async function POST(req: Request) {
             // Buffer all chunks before sending to client.
             // This allows us to retry on the next key if a mid-stream 429 occurs
             // (e.g., when a tool call triggers a second LLM request that exceeds TPM).
+            let midStreamError: string | null = null;
             const uiStream = toUIMessageStream({
               stream: result.stream,
               tools,
               onError: (error) => {
                 const msg = error instanceof Error ? error.message : String(error);
-                // Signal that this stream failed — will be caught by our buffer logic
-                throw new Error(msg);
+                midStreamError = msg;
+                console.warn(`[api/chat] onError on key ${keyIndex + 1}:`, msg.slice(0, 150));
+                // Return a recognizable error message that we can detect in the buffer
+                return `__KEY_FAILED__:${msg.slice(0, 100)}`;
               },
             });
 
@@ -311,15 +314,26 @@ export async function POST(req: Request) {
                 if (done) break;
                 // Check if this chunk is an error event
                 if (value && typeof value === 'object' && 'type' in value && value.type === 'error') {
-                  streamError = (value as { errorText?: string }).errorText || 'Unknown stream error';
+                  const errorText = (value as { errorText?: string }).errorText || '';
+                  if (errorText.startsWith('__KEY_FAILED__:') || midStreamError) {
+                    streamError = midStreamError || errorText;
+                    break;
+                  }
+                  // Other errors (not from our onError) — still an error
+                  streamError = errorText || 'Unknown stream error';
                   break;
                 }
                 bufferedChunks.push(value);
               }
             } catch (streamErr) {
               const msg = streamErr instanceof Error ? streamErr.message : String(streamErr);
-              console.error(`[api/chat] Stream error on key ${keyIndex + 1}:`, msg.slice(0, 150));
+              console.error(`[api/chat] Stream catch on key ${keyIndex + 1}:`, msg.slice(0, 150));
               streamError = msg;
+            }
+
+            // Also check if onError was called even if stream completed normally
+            if (!streamError && midStreamError) {
+              streamError = midStreamError;
             }
 
             // If stream errored (429 mid-stream), mark key failed and try next
@@ -458,6 +472,7 @@ export async function POST(req: Request) {
 
         // All models failed
         trace.setError(lastError);
+        console.error(`[api/chat] ALL MODELS FAILED. Tried ${modelsToTry.length} models. Last error: ${lastError}`);
         console.log(trace.toSummary());
         trace.save().catch(() => {});
         writer.write({ type: 'error', errorText: lastError });
