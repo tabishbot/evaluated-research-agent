@@ -10,7 +10,7 @@
 | 3 | Knowledge base + tools | COMPLETE |
 | 4 | Memory & context | COMPLETE |
 | 4.5 | Production patterns & UX polish | COMPLETE |
-| 5 | Evaluation & observability | NOT STARTED |
+| 5 | Evaluation & observability | COMPLETE |
 | 6 | Admin dashboard | NOT STARTED |
 | 7 | Security & polish | NOT STARTED |
 | 8 | Deployment & portfolio | NOT STARTED |
@@ -226,23 +226,30 @@
 
 ---
 
-## Phase 5: Evaluation & Observability
+## Phase 5: Evaluation & Observability (COMPLETE)
 
 **Goal:** Trace every request. Score agent quality with LLM-as-judge. Add episodic memory.
 
-**Duration:** 2-3 sessions
+**Completed Aug 27, 2026.**
+
+**Key learnings:**
+- Groq 8K TPM means multi-step tool calls can exhaust a key in one request
+- Buffer-then-flush streaming allows retry on next key for mid-stream 429s
+- AI SDK toUIMessageStream emits errors as stream chunks, not throws
+- Circuit breaker cooldown must match Groq TPM reset (60s, not 5min)
+- Response cache must only store first-message responses to avoid short overwrites
 
 **Deliverables:**
-- [ ] Trace builder (records steps, timing, tool calls)
-- [ ] Trace storage (async, after response)
-- [ ] 50-case eval dataset
-- [ ] Scoring criteria (composite: relevance + factuality + tool appropriateness)
-- [ ] LLM-as-judge implementation
-- [ ] Eval runner (process full dataset)
-- [ ] Experiment comparison logic
-- [ ] Episodic memory (agent references past conversations across sessions)
-- [ ] Background memory extraction (auto-detect preferences without "remember")
-- [ ] Automated prompt experimentation (try variants, keep winners via frozen evaluator)
+- [x] Trace builder (records steps, timing, tool calls)
+- [x] Trace storage (async, after response)
+- [x] 50-case eval dataset
+- [x] Scoring criteria (composite: relevance + factuality + tool appropriateness)
+- [x] LLM-as-judge implementation
+- [x] Eval runner (process full dataset)
+- [x] Experiment comparison logic
+- [x] Episodic memory (agent references past conversations across sessions)
+- [x] Background memory extraction (auto-detect preferences without "remember")
+- [x] Automated prompt experimentation (try variants, keep winners via frozen evaluator)
 
 **Tasks:**
 1. Build trace.ts (start trace, add steps, save)

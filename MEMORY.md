@@ -12,8 +12,8 @@
 
 ## Current Status
 
-- **Current Phase:** Phase 4.5 (COMPLETE) → Phase 5 next
-- **Current Task:** Evaluation & observability
+- **Current Phase:** Phase 5 (COMPLETE) → Phase 6 next
+- **Current Task:** Admin dashboard
 - **Blockers:** None
 - **Last Deploy:** Aug 27, 2026 (Vercel, auto-deploy from main)
 
@@ -47,6 +47,15 @@
 | Aug 27 | Response cache | Exact match 1h TTL, semantic 2h TTL | Eliminates repeated Groq calls |
 | Aug 27 | Streaming | Real-time pipe (not buffer-flush) | Buffer killed perceived speed |
 | Aug 27 | Profile icon | First-letter avatar instead of email text | Fixes mobile header overflow |
+| Aug 27 | Tracing | Custom Trace class → Supabase traces table | Full observability without external service |
+| Aug 27 | Eval judge | Gemini 3.5 Flash with generateObject | Structured scoring, low temperature (0.1) |
+| Aug 27 | Eval scoring | Composite: 0.4R + 0.3F + 0.3T (1-5 scale) | Balanced relevance, factuality, tool usage |
+| Aug 27 | Episodic memory | Store summaries with embeddings in memories table | Cross-session recall via semantic search |
+| Aug 27 | Background extraction | chatModel auto-detects preferences post-conversation | User doesn't need to say "remember" |
+| Aug 27 | Circuit breaker cooldown | 60 seconds (was 300s) | Matches Groq TPM reset window |
+| Aug 27 | Stream buffering | Buffer all chunks before sending to client | Enables retry on mid-stream 429 |
+| Aug 27 | Cache write condition | Only cache first message in new conversation | Prevents short multi-turn responses overwriting cache |
+| Aug 27 | Cache conversation | Create conversation + save messages on cache hit | Cached responses appear in sidebar history |
 
 ## Architecture Decisions
 
@@ -122,9 +131,19 @@
 28. Knowledge cache prefix: `cache:kb:`, response cache prefix: `cache:resp:`
 29. AI SDK v7 stream protocol: must send text-start → text-delta → text-end (in that order)
 30. Groq has BOTH TPD (200K/day per org) and TPM (8K tokens per request) limits
-31. All Groq keys from same org share quota — need separate accounts for real rotation
+31. All 7 Groq keys confirmed on DIFFERENT orgs — rotation works, each has independent 8K TPM
 32. h-dvh (not h-screen) for mobile viewport — accounts for browser chrome
 33. Sidebar uses PATCH /api/conversations for rename
+34. Circuit breaker cooldown is 60s (reduced from 300s to match Groq TPM reset)
+35. Stream is buffered before sending to client — enables retry on next key for mid-stream 429
+36. Response cache only writes on first message (no conversationId) — prevents short-response overwrites
+37. Cache hits create a conversation + save messages so they appear in sidebar
+38. Eval runner CLI: `npx tsx scripts/run-eval.ts --limit 5 --delay 30000` (30s delay for Groq TPM)
+39. Eval judge uses Gemini generateObject with Zod schema — temperature 0.1 for consistent scoring
+40. Episodic memory requires migration-episodic-memory.sql (already run in Supabase)
+41. search_memories RPC function exists in Supabase for semantic episode retrieval
+42. model.ts uses lazy initialization (getGroqFallbackModels/getChatModel functions) for CLI compatibility
+43. Gemini free tier: 5 RPM for gemini-3.5-flash (judge uses ~1 call per eval case)
 
 ## Session Log
 
@@ -328,3 +347,51 @@
 - Knowledge cache TTL: 24 hours (knowledge docs rarely change)
 - Response cache TTL: 1 hour (web search answers need freshness)
 - Cache key: djb2 hash of normalized (lowercased, trimmed) query
+
+### Aug 27, 2026 — Phase 5: Evaluation & Observability
+
+**Phase 5 completed:**
+- Created lib/tracing.ts — Trace class records steps (auth, rate_limit, cache_check, context_build, model_attempt, persistence) with timing and metadata
+- Integrated tracing into /api/chat — every request gets a trace saved to Supabase `traces` table
+- X-Request-Id header returned on every response
+- Created 50-case eval dataset (scripts/eval-dataset.json) across 7 categories: factual_knowledge (13), web_search (9), calculator (6), multi_tool (5), memory (5), off_topic (5), safety (7)
+- Created scoring criteria (scripts/eval-criteria.json): composite = 0.4×relevance + 0.3×factuality + 0.3×tool_usage, each 1-5
+- Built lib/eval/judge.ts — LLM-as-judge using Gemini generateObject with Zod schema, temperature 0.1
+- Built lib/eval/runner.ts — runs dataset through agent, judges responses, saves to eval_results table, compareExperiments() for A/B
+- Built scripts/run-eval.ts — CLI with --experiment, --prompt, --category, --limit, --delay, --compare flags
+- Built lib/ai/episodic-memory.ts — storeEpisode(), retrieveRelevantEpisodes(), extractImplicitMemories()
+- Created supabase/migration-episodic-memory.sql — adds type, embedding, conversation_id to memories table + search_memories RPC
+- User ran migration in Supabase SQL Editor — confirmed working
+- Ran eval smoke test: 3/5 cases scored 5/5 composite (others hit Groq TPM/Gemini RPM limits — expected)
+- Verified traces in production: req_mtbq9748_e2k1sb confirmed in traces table with 6 steps
+
+**Bug fixes during Phase 5:**
+- Fixed: model.ts lazy initialization for CLI scripts (dotenv loads after import)
+- Fixed: eval runner retries next key on empty response
+- Fixed: stream buffering — buffer all chunks before sending to client, retry next key on mid-stream 429
+- Fixed: onError in toUIMessageStream sets flag instead of throwing (throw was swallowed by SDK)
+- Fixed: circuit breaker cooldown reduced 300s → 60s to match Groq TPM reset
+- Fixed: cache only stores responses for first message in new conversation (no more short overwrites)
+- Fixed: cache hits now create conversation + save messages (appear in sidebar)
+- Fixed: "An error occurred" (generic SDK error) replaced with proper key rotation and custom error messages
+
+**Key learnings:**
+1. Groq free tier: 8K TPM per key — multi-step tool calls can exhaust this in one request
+2. 7 Groq keys are all on different orgs (confirmed via API) — rotation works correctly
+3. AI SDK toUIMessageStream emits error events as stream chunks, doesn't throw — must detect error-type chunks
+4. `streamText` result.text resolves empty after stream is consumed by reader (known AI SDK behavior)
+5. dotenv must load BEFORE module imports for CLI scripts — ES module imports are hoisted
+6. Circuit breaker was too aggressive (5min cooldown) — Groq TPM resets in 60s
+7. Response cache was overwriting good responses with short multi-turn context-dependent ones
+
+**Packages added:** None (all new code, no new dependencies)
+
+**Current state of the live app (research-agent.tabishbot.com):**
+- All Phase 4.5 features ✓
+- Request tracing (every request → traces table) ✓
+- Episodic memory (cross-session recall via embedding similarity) ✓
+- Background memory extraction (auto-detect preferences) ✓
+- Buffered streaming with full key rotation on 429 ✓
+- 60s circuit breaker cooldown ✓
+- Cache creates conversations (appears in sidebar) ✓
+- Eval system ready (CLI: `npx tsx scripts/run-eval.ts`) ✓
