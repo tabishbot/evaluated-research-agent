@@ -114,7 +114,7 @@ export async function POST(req: Request) {
         limit: CONTEXT_WINDOW,
       });
 
-      if (storedMessages.length > 1) {
+      if (storedMessages.length >= 1) {
         // Use stored messages — they're the source of truth
         const formatted = storedMessages.map((m) => ({
           role: m.role as 'user' | 'assistant' | 'system',
@@ -122,7 +122,7 @@ export async function POST(req: Request) {
         }));
         contextMessages = formatted;
       } else {
-        // Fallback: use client-provided messages (first message in new conversation)
+        // Fallback: use client-provided messages (shouldn't happen normally)
         const limitedMessages = messages.slice(-CONTEXT_WINDOW);
         contextMessages = await convertToModelMessages(limitedMessages);
       }
@@ -235,6 +235,10 @@ export async function POST(req: Request) {
                   summarizeIfNeeded(convId).catch((err) => {
                     console.error('[api/chat] Summarization error:', err);
                   });
+                } else {
+                  // Stream completed but produced no text — likely a failed tool call
+                  // Write an error so the user sees something
+                  writer.write({ type: 'error', errorText: 'No response was generated. Please try again.' });
                 }
               } catch (persistErr) {
                 console.error('[api/chat] Failed to persist:', persistErr);
