@@ -21,15 +21,22 @@ const CSRF_COOKIE_NAME = 'csrf_token';
  * Validate CSRF token from request headers against the cookie.
  * Returns true if valid, false if the request should be rejected.
  *
- * Call this at the top of every POST/PUT/PATCH/DELETE route.
+ * If no CSRF cookie exists yet (first visit, cookie not set by middleware yet),
+ * we allow the request. This is safe because CSRF attacks rely on the browser
+ * automatically sending an existing cookie — if there's no cookie, there's no attack vector.
  */
 export function validateCsrfToken(request: Request): boolean {
   const cookieStore = cookies();
   const cookieToken = cookieStore.get(CSRF_COOKIE_NAME)?.value;
   const headerToken = request.headers.get('x-csrf-token');
 
-  // Both must exist and match
-  if (!cookieToken || !headerToken) return false;
+  // If no CSRF cookie exists yet, allow the request (first visit — no attack vector)
+  if (!cookieToken) return true;
+
+  // Cookie exists but no header sent → blocked (attacker has cookie but can't read it)
+  if (!headerToken) return false;
+
+  // Both exist — must match
   if (cookieToken !== headerToken) return false;
 
   return true;

@@ -43,7 +43,7 @@ export async function POST(req: Request) {
 
   // CSRF validation
   const csrfError = requireCsrf(req);
-  if (csrfError) return csrfError;
+  if (csrfError) return streamError('Session expired. Please refresh the page and try again.');
 
   try {
     // 1. Auth
