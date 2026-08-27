@@ -5,31 +5,51 @@ import type { LanguageModel } from 'ai';
 /**
  * Model configuration with multi-key Groq fallback.
  *
- * Uses GPT-OSS 20B (faster, fewer tokens per response than 120B).
- * Up to 5 Groq API keys in fallback order. When one key hits a rate limit
- * or errors, the next key is tried. This effectively multiplies the free tier.
+ * Env vars:
+ *   GROQ_API_KEY — primary key (used first)
+ *   GROQ_API_KEYS — comma-separated fallback keys (e.g. "key1,key2,key3")
  *
- * GPT-OSS 20B: 1000 t/s, 250K TPM, same 200K TPD per key
- * With 5 keys: ~1M tokens/day total
- *
- * Env vars: GROQ_API_KEY, GROQ_API_KEY_2, GROQ_API_KEY_3, GROQ_API_KEY_4, GROQ_API_KEY_5
+ * The route tries each key sequentially. On 429 (rate limit), it immediately
+ * moves to the next key. Each key from a different Groq account gets its own
+ * 200K tokens/day budget.
  */
 
 const GROQ_MODEL = 'openai/gpt-oss-20b';
 
-// Collect all available Groq API keys
-const groqKeys: string[] = [
-  process.env.GROQ_API_KEY,
+// Collect all Groq API keys: primary + comma-separated list
+const groqKeys: string[] = [];
+
+// Primary key first
+if (process.env.GROQ_API_KEY) {
+  groqKeys.push(process.env.GROQ_API_KEY.trim());
+}
+
+// Comma-separated keys
+if (process.env.GROQ_API_KEYS) {
+  const extraKeys = process.env.GROQ_API_KEYS
+    .split(',')
+    .map((k) => k.trim())
+    .filter((k) => k.length > 0);
+  groqKeys.push(...extraKeys);
+}
+
+// Also support the old individual key format (backward compat)
+const individualKeys = [
   process.env.GROQ_API_KEY_2,
   process.env.GROQ_API_KEY_3,
   process.env.GROQ_API_KEY_4,
   process.env.GROQ_API_KEY_5,
   process.env.GROQ_API_KEY_6,
   process.env.GROQ_API_KEY_7,
-].filter((key): key is string => !!key);
+].filter((key): key is string => !!key && !groqKeys.includes(key));
+
+groqKeys.push(...individualKeys);
+
+// Deduplicate
+const uniqueKeys = Array.from(new Set(groqKeys));
 
 // Create a Groq model instance for each key
-const groqModels: LanguageModel[] = groqKeys.map((key) =>
+const groqModels: LanguageModel[] = uniqueKeys.map((key) =>
   createGroq({ apiKey: key })(GROQ_MODEL)
 );
 
@@ -37,7 +57,6 @@ console.log(`[model] ${groqModels.length} Groq API key(s) configured`);
 
 /**
  * Get the primary chat model (first Groq key).
- * Use getGroqModels() for fallback support in the route.
  */
 export const chatModel: LanguageModel = groqModels.length > 0
   ? groqModels[0]
