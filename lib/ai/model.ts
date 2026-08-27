@@ -24,6 +24,8 @@ const groqKeys: string[] = [
   process.env.GROQ_API_KEY_3,
   process.env.GROQ_API_KEY_4,
   process.env.GROQ_API_KEY_5,
+  process.env.GROQ_API_KEY_6,
+  process.env.GROQ_API_KEY_7,
 ].filter((key): key is string => !!key);
 
 // Create a Groq model instance for each key
