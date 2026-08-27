@@ -324,7 +324,7 @@ export default function ChatPage() {
           {showScrollBottom && isScrolling && (
             <button
               onClick={scrollToBottom}
-              className="fixed bottom-20 right-4 z-30 rounded-full bg-card border border-border shadow-lg p-2 text-muted-foreground hover:text-foreground hover:bg-muted transition-all opacity-80 hover:opacity-100"
+              className="fixed bottom-28 right-4 z-30 rounded-full bg-card border border-border shadow-lg p-2 text-muted-foreground hover:text-foreground hover:bg-muted transition-all opacity-80 hover:opacity-100"
               title="Scroll to bottom"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
