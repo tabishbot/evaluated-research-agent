@@ -1,6 +1,7 @@
 import { tool } from 'ai';
 import { z } from 'zod';
 import { createServiceClient } from '@/lib/supabase/server';
+import { getCachedKnowledgeResults, setCachedKnowledgeResults } from '@/lib/cache';
 
 /**
  * Knowledge Base Search Tool — pgvector semantic search.
@@ -89,6 +90,12 @@ export const knowledgeSearchTool = tool({
   }),
   execute: async ({ query }) => {
     try {
+      // 0. Check cache first (avoids embedding + pgvector call)
+      const cached = await getCachedKnowledgeResults(query);
+      if (cached) {
+        return cached;
+      }
+
       // 1. Generate embedding for the query
       const queryEmbedding = await generateEmbedding(query);
 
@@ -127,11 +134,16 @@ export const knowledgeSearchTool = tool({
         similarity: Math.round(doc.similarity * 100) / 100,
       }));
 
-      return {
+      const result = {
         success: true,
         results,
         query,
       };
+
+      // Cache the results for future identical queries
+      setCachedKnowledgeResults(query, result);
+
+      return result;
     } catch (error) {
       console.error('[knowledge-search] Error:', error);
       return {

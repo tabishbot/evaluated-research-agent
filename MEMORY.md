@@ -287,3 +287,31 @@
 - Memory management page (/chat/memories) ✓
 - Conversation summarization for long chats ✓
 - Context window: last 20 messages + summary of older ones ✓
+
+### Aug 27, 2026 — Production Patterns (Post Phase 4)
+
+**Implemented:**
+- Circuit breaker for Groq API keys (lib/circuit-breaker.ts)
+  - Tracks exhausted keys in Upstash Redis
+  - Failed key marked "open" for 5 min cooldown
+  - Healthy keys checked via pipeline batch query
+  - If ALL keys open, tries all anyway (better than failing)
+- Knowledge search cache (lib/cache.ts)
+  - Caches pgvector results in Redis (24h TTL)
+  - Avoids re-embedding + re-searching for identical queries
+  - Integrated into knowledge-search tool
+- Response cache (lib/cache.ts)
+  - Caches full AI responses for exact query matches (1h TTL)
+  - Stored after successful generation
+  - Saves Groq tokens for repeated popular questions
+- Buffer-then-flush streaming (app/api/chat/route.ts)
+  - All stream chunks buffered before sending to client
+  - Mid-stream 429 → discard buffer → try next key
+  - Fixed: case-insensitive rate limit detection
+  - Fixed: any mid-stream error retries next model (not just rate limit)
+
+**Key decisions:**
+- Circuit breaker cooldown: 5 minutes (Groq TPD resets are slow, per-minute limits recover fast)
+- Knowledge cache TTL: 24 hours (knowledge docs rarely change)
+- Response cache TTL: 1 hour (web search answers need freshness)
+- Cache key: djb2 hash of normalized (lowercased, trimmed) query

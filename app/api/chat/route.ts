@@ -12,6 +12,8 @@ import { saveMessage, loadRecentMessages } from '@/lib/db/messages';
 import { getFormattedMemories } from '@/lib/db/memories';
 import { detectMemoryCommands, processMemoryActions } from '@/lib/ai/memory';
 import { summarizeIfNeeded, CONTEXT_WINDOW } from '@/lib/ai/summarize';
+import { getHealthyKeyIndices, markKeyFailed, markKeyHealthy } from '@/lib/circuit-breaker';
+import { getCachedResponse, setCachedResponse } from '@/lib/cache';
 
 export const maxDuration = 60;
 
@@ -165,6 +167,14 @@ export async function POST(req: Request) {
     // 11. Build the model list (all Groq keys + Gemini as last resort)
     const allModels: LanguageModel[] = [...groqFallbackModels, geminiModel];
 
+    // Get healthy key indices (circuit breaker skips exhausted keys)
+    const healthyIndices = await getHealthyKeyIndices(groqFallbackModels.length);
+    // Build model list: healthy Groq keys first, then Gemini
+    const modelsToTry: { model: LanguageModel; keyIndex: number }[] = [
+      ...healthyIndices.map((i) => ({ model: groqFallbackModels[i], keyIndex: i })),
+      { model: geminiModel, keyIndex: -1 }, // -1 = Gemini (no circuit breaker)
+    ];
+
     // 12. Stream response with fallback logic
     // Capture conversationId in a const for use inside execute
     const convId = conversationId;
@@ -173,8 +183,8 @@ export async function POST(req: Request) {
       execute: async ({ writer }) => {
         let lastError: string = 'Something went wrong. Please try again.';
 
-        for (let i = 0; i < allModels.length; i++) {
-          const model = allModels[i];
+        for (let idx = 0; idx < modelsToTry.length; idx++) {
+          const { model, keyIndex } = modelsToTry[idx];
           try {
             const result = streamText({
               model,
@@ -199,7 +209,7 @@ export async function POST(req: Request) {
               tools,
               onError: (error) => {
                 const msg = error instanceof Error ? error.message : String(error);
-                console.error(`[api/chat] Mid-stream error on model ${i + 1}:`, msg.slice(0, 150));
+                console.error(`[api/chat] Mid-stream error on key ${keyIndex + 1}:`, msg.slice(0, 150));
                 streamError = msg;
                 if (msg.includes('429') || msg.includes('rate_limit')) {
                   return 'AI model capacity reached. Please wait a moment and try again.';
@@ -224,12 +234,14 @@ export async function POST(req: Request) {
               const errMsg = streamError as string;
               const errLower = errMsg.toLowerCase();
               if (errLower.includes('429') || errLower.includes('rate_limit') || errLower.includes('rate limit') || errLower.includes('resource_exhausted')) {
-                console.warn(`[api/chat] Model ${i + 1} mid-stream rate limit, trying next key...`);
+                console.warn(`[api/chat] Key ${keyIndex + 1} mid-stream rate limit, trying next...`);
+                // Mark this key as failed in circuit breaker
+                if (keyIndex >= 0) markKeyFailed(keyIndex);
                 lastError = 'All AI models are currently at capacity. Please wait 30 seconds and try again.';
                 continue; // Try next model
               }
               // Non-rate-limit mid-stream error — still try next model
-              console.warn(`[api/chat] Model ${i + 1} mid-stream error: ${errMsg.slice(0, 100)}`);
+              console.warn(`[api/chat] Key ${keyIndex + 1} mid-stream error: ${errMsg.slice(0, 100)}`);
               lastError = 'Something went wrong. Please try again.';
               continue;
             }
@@ -239,8 +251,10 @@ export async function POST(req: Request) {
               writer.write(chunk);
             }
 
-            // 13. Persist assistant response BEFORE execute returns
-            // result.text resolves after the stream is fully consumed (which just happened above)
+            // Mark key as healthy (it worked!)
+            if (keyIndex >= 0) markKeyHealthy(keyIndex);
+
+            // Cache the response for future identical queries (single-turn only)
             if (convId) {
               try {
                 const content = await result.text;
@@ -252,13 +266,15 @@ export async function POST(req: Request) {
                   });
                   // Update conversation timestamp so it moves to top of sidebar
                   await updateConversation(convId, {});
+                  // Cache response for exact query match (fire and forget)
+                  if (lastContent && content.trim()) {
+                    setCachedResponse(lastContent, content.trim());
+                  }
                   // Summarize if needed (fire and forget — ok to not await this one)
                   summarizeIfNeeded(convId).catch((err) => {
                     console.error('[api/chat] Summarization error:', err);
                   });
                 } else {
-                  // Stream completed but produced no text — likely a failed tool call
-                  // Write an error so the user sees something
                   writer.write({ type: 'error', errorText: 'No response was generated. Please try again.' });
                 }
               } catch (persistErr) {
@@ -269,9 +285,10 @@ export async function POST(req: Request) {
             return; // Success
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);
-            console.warn(`[api/chat] Model ${i + 1}/${allModels.length} failed (key ${i + 1}):`, msg.slice(0, 200));
+            console.warn(`[api/chat] Key ${keyIndex + 1} failed:`, msg.slice(0, 200));
 
-            if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('rate_limit')) {
+            if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('rate_limit') || msg.toLowerCase().includes('rate limit')) {
+              if (keyIndex >= 0) markKeyFailed(keyIndex);
               lastError = 'All AI models are currently at capacity. Please wait 30 seconds and try again.';
             } else if (msg.includes('timeout') || msg.includes('AbortError')) {
               lastError = 'The response took too long. Please try again.';
