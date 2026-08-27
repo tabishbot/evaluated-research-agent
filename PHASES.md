@@ -11,7 +11,7 @@
 | 4 | Memory & context | COMPLETE |
 | 4.5 | Production patterns & UX polish | COMPLETE |
 | 5 | Evaluation & observability | COMPLETE |
-| 6 | Admin dashboard | NOT STARTED |
+| 6 | Admin dashboard | COMPLETE |
 | 7 | Security & polish | NOT STARTED |
 | 8 | Deployment & portfolio | NOT STARTED |
 
@@ -272,15 +272,17 @@
 
 **Goal:** Private dashboard for viewing metrics, traces, and eval results.
 
-**Duration:** 1-2 sessions
+**Completed Aug 28, 2026.**
+
+**Duration:** 1 session
 
 **Deliverables:**
-- [ ] Admin auth check (ADMIN_USER_ID)
-- [ ] Overview page (quality score, request count, latency)
-- [ ] Traces page (searchable list with detail view)
-- [ ] Evaluations page (run history, per-category scores)
-- [ ] Experiments page (comparison view)
-- [ ] "Run Evaluation" trigger button
+- [x] Admin auth check (ADMIN_USER_ID)
+- [x] Overview page (quality score, request count, latency)
+- [x] Traces page (searchable list with detail view)
+- [x] Evaluations page (run history, per-category scores)
+- [x] Experiments page (comparison view)
+- [x] "Run Evaluation" trigger button
 
 **Tasks:**
 1. Create admin middleware/guard

@@ -12,10 +12,10 @@
 
 ## Current Status
 
-- **Current Phase:** Phase 5 (COMPLETE) → Phase 6 next
-- **Current Task:** Admin dashboard
+- **Current Phase:** Phase 6 (COMPLETE) → Phase 7 next
+- **Current Task:** Security & polish
 - **Blockers:** None
-- **Last Deploy:** Aug 27, 2026 (Vercel, auto-deploy from main)
+- **Last Deploy:** Aug 28, 2026 (Vercel, auto-deploy from main)
 
 ## Key Decisions
 
@@ -56,6 +56,12 @@
 | Aug 27 | Stream buffering | Buffer all chunks before sending to client | Enables retry on mid-stream 429 |
 | Aug 27 | Cache write condition | Only cache first message in new conversation | Prevents short multi-turn responses overwriting cache |
 | Aug 27 | Cache conversation | Create conversation + save messages on cache hit | Cached responses appear in sidebar history |
+| Aug 28 | Admin dashboard route | /admin with server-side auth guard | Only admin sees traces/evals |
+| Aug 28 | Off-topic policy | Hard refusal, zero engagement | Model was bridging topics ("AI in baking") |
+| Aug 28 | Guest persistence | No DB saves for guests (in-memory only) | Clean slate on every refresh/reopen |
+| Aug 28 | Guest migration | First-time sign-in migrates guest messages | Seamless onboarding flow |
+| Aug 28 | Mobile Enter key | Enter = newline on mobile, send on desktop | Mobile keyboard Enter was sending prematurely |
+| Aug 28 | Profile menu | Close on outside click (document listener) | Better UX on mobile and desktop |
 
 ## Architecture Decisions
 
@@ -92,7 +98,7 @@
 - [x] ~~Create Supabase database schema (Phase 1)~~
 - [x] ~~Set up RLS policies~~
 - [x] ~~Build auth flow (login/signup/guest)~~
-- [ ] Set ADMIN_USER_ID after first signup (user hasn't done this yet)
+- [ ] ~~Set ADMIN_USER_ID after first signup~~ (user has set this, admin dashboard works)
 - [x] ~~Enable Google OAuth in Supabase~~
 - [x] ~~Configure DNS for subdomain~~
 - [ ] Add robots.txt + favicon.ico (Phase 7 polish)
@@ -144,6 +150,13 @@
 41. search_memories RPC function exists in Supabase for semantic episode retrieval
 42. model.ts uses lazy initialization (getGroqFallbackModels/getChatModel functions) for CLI compatibility
 43. Gemini free tier: 5 RPM for gemini-3.5-flash (judge uses ~1 call per eval case)
+44. Admin dashboard requires ADMIN_USER_ID env var OR profiles.is_admin = true in DB
+45. Guest sessions: middleware regenerates guest_session_id on EVERY request (session cookie, no maxAge)
+46. Guests get zero DB persistence — conversations, messages, memories all in-memory only
+47. First-time sign-in migration: client saves guest messages to sessionStorage before navigating to /login, then /api/auth/migrate-guest creates conversation if user has 0 existing ones
+48. Mobile Enter = newline (window.innerWidth < 768), desktop Enter = send
+49. Profile menu uses data-profile-menu attribute + document click listener for outside-click dismiss
+50. Off-topic system prompt rules: hard refusal, no bridging, no follow-ups, ignore prior off-topic context in conversation
 
 ## Session Log
 
@@ -395,3 +408,43 @@
 - 60s circuit breaker cooldown ✓
 - Cache creates conversations (appears in sidebar) ✓
 - Eval system ready (CLI: `npx tsx scripts/run-eval.ts`) ✓
+
+### Aug 28, 2026 — Phase 6: Admin Dashboard + UX Fixes
+
+**Phase 6 completed:**
+- Created lib/db/traces.ts — listTraces (paginated, filtered), getTraceById, getTraceMetrics
+- Created lib/db/eval-results.ts — listExperiments, getExperimentResults, compareExperimentResults, getLatestQualityScore
+- Built app/admin/layout.tsx — sidebar nav + server-side admin auth guard (redirect to /login if not admin)
+- Built app/admin/page.tsx — overview metrics (quality score, total requests, avg/P95 latency, error rate, model breakdown bar chart, requests-per-day chart)
+- Built app/admin/traces/page.tsx — searchable/filterable traces list with pagination
+- Built app/admin/traces/[id]/page.tsx — trace detail with step timeline (color-coded dots per type) + metadata JSON
+- Built app/admin/evaluations/page.tsx — experiment cards with composite/relevance/factuality/tool_usage scores + per-category badges + "Run Evaluation" button
+- Built app/admin/experiments/page.tsx — A/B comparison with delta table (overall + per-category)
+- Built app/api/admin/eval/route.ts — POST endpoint triggers runEvaluation(), 5-min maxDuration
+- Fixed: Set iteration needs Array.from() in ES5 target (TS error)
+
+**UX fixes completed (same session):**
+- System prompt: added "Entertainment & Off-Topic Policy" — jokes/riddles must be AI/tech, off-topic gets polite redirect
+- System prompt v2: hardened to strict refusal — zero engagement with off-topic, no bridging ("AI in baking"), no follow-ups
+- System prompt v3: added "ignore prior off-topic context" — refuse even if earlier messages were off-topic
+- Mobile sidebar 3-dot menu: always visible on mobile (was hover-only, impossible to trigger on touch)
+- Guest sessions: no DB persistence — middleware regenerates guest_session_id on every request, chat route skips saves
+- First-time sign-in migration: POST /api/auth/migrate-guest saves guest messages to new account (0 existing conversations check)
+- Mobile Enter key: Enter = newline on mobile (< 768px), Enter = send on desktop
+- User message copy button: simple plain-text copy below each user bubble
+- Profile dropdown: closes on outside click (document click listener + data-profile-menu attribute)
+
+**Commits:**
+- f093250: Phase 6 admin dashboard
+- 6619d22: AI-only jokes, mobile dots, clean guest sessions, first-sign-in migration
+- 15b579d: Strict off-topic refusal + mobile Enter key = newline
+- cb0845d: Stricter off-topic refusal, user copy button, profile menu dismiss
+
+**Current state of the live app (research-agent.tabishbot.com):**
+- All Phase 5 features ✓
+- Admin dashboard (/admin) with overview, traces, evaluations, experiments ✓
+- Hard off-topic refusal (no recipes, no bridging) ✓
+- Guest sessions: fresh slate every time, no DB persistence ✓
+- First-time sign-in migrates guest messages ✓
+- Mobile: Enter = newline, 3-dot always visible, profile menu dismisses on tap ✓
+- User message copy button ✓
