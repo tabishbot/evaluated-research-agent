@@ -12,8 +12,8 @@
 
 ## Current Status
 
-- **Current Phase:** Phase 3 (COMPLETE) → Phase 4 next
-- **Current Task:** Memory & context management
+- **Current Phase:** Phase 4 (COMPLETE) → Phase 5 next
+- **Current Task:** Evaluation & observability
 - **Blockers:** None
 - **Last Deploy:** Aug 27, 2026 (Vercel, auto-deploy from main)
 
@@ -82,8 +82,8 @@
 - [x] ~~Enable Google OAuth in Supabase~~
 - [x] ~~Configure DNS for subdomain~~
 - [ ] Add robots.txt + favicon.ico (Phase 7 polish)
-- [ ] Message persistence to Supabase (Phase 4)
-- [ ] Conversation sidebar (Phase 4)
+- [x] ~~Message persistence to Supabase (Phase 4)~~
+- [x] ~~Conversation sidebar (Phase 4)~~
 
 ## Important Context for Future Sessions
 
@@ -245,3 +245,45 @@
 - Web search forced for news/recent queries ✓
 - Dynamic date injection in system prompt ✓
 - Gemini as last-resort fallback ✓
+
+### Aug 27, 2026 — Phase 4: Memory & Context Management
+
+**Phase 4 completed:**
+- Created data access layer: lib/db/conversations.ts, messages.ts, memories.ts
+- All DB operations use createServiceClient() (service role, bypasses RLS for streaming context)
+- Built memory detection: regex patterns for "remember X", "forget X", "note that", "keep in mind"
+- Built conversation summarization: triggers when >24 messages, summarizes older ones, stores in conversations.summary
+- Updated system prompt to inject user memories + conversation summary dynamically
+- Rewrote /api/chat route with full persistence pipeline:
+  - Conversation get-or-create on each request
+  - User message saved before streaming
+  - Memory commands detected and processed
+  - Context loaded from DB (last 20 messages) instead of relying on client
+  - Memories + summary injected into system prompt
+  - Assistant response persisted after stream completes
+  - Summarization triggered async post-response
+  - Returns X-Conversation-Id header for client tracking
+- Created API routes: /api/conversations (GET/POST/DELETE), /api/conversations/[id]/messages (GET), /api/memories (GET/POST/DELETE)
+- Built conversation sidebar (app/chat/components/sidebar.tsx): list, new chat, delete, mobile responsive overlay
+- Rewrote chat page with sidebar integration, conversation switching, history loading
+- Fixed AI SDK v7 compatibility: useChat has no body/onResponse — used DefaultChatTransport with dynamic body function + custom fetch wrapper to capture response headers
+- Built memory management page (app/chat/memories/page.tsx): view, add manually, delete
+- Added "My Memories" link in user dropdown menu
+
+**Key learnings:**
+1. AI SDK v7 useChat has no `body` or `onResponse` props — must use `transport` with `DefaultChatTransport`
+2. `DefaultChatTransport` accepts `body` as `Resolvable<object>` (can be a function for dynamic values)
+3. Custom `fetch` in transport allows intercepting response headers
+4. `useRef` needed for conversationId in transport (closures capture stale state otherwise)
+5. Supabase service client works in streaming context where cookies aren't available
+
+**Current state of the live app (research-agent.tabishbot.com):**
+- All Phase 3 features ✓
+- Message persistence to Supabase ✓
+- Conversation sidebar (list, new chat, delete) ✓
+- Conversation switching with history loading ✓
+- Persistent user memories ("remember X" / "forget X") ✓
+- Memory injection into system prompt ✓
+- Memory management page (/chat/memories) ✓
+- Conversation summarization for long chats ✓
+- Context window: last 20 messages + summary of older ones ✓
