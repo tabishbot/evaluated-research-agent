@@ -68,6 +68,19 @@ export default function ChatPage() {
     window.location.href = '/';
   }
 
+  // Close profile dropdown when clicking outside
+  useEffect(() => {
+    if (!showMenu) return;
+    function handleClickOutside(e: MouseEvent) {
+      const target = e.target as HTMLElement;
+      // If the click is inside the dropdown or the profile button, do nothing
+      if (target.closest('[data-profile-menu]')) return;
+      setShowMenu(false);
+    }
+    document.addEventListener('click', handleClickOutside);
+    return () => document.removeEventListener('click', handleClickOutside);
+  }, [showMenu]);
+
   // Auto-scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -302,7 +315,7 @@ export default function ChatPage() {
               </a>
             )}
             {user ? (
-              <div className="relative">
+              <div className="relative" data-profile-menu>
                 <button
                   onClick={() => setShowMenu(!showMenu)}
                   className="w-8 h-8 rounded-full bg-primary/20 border border-primary/40 flex items-center justify-center text-primary text-xs font-medium hover:bg-primary/30 transition-colors"
@@ -460,6 +473,9 @@ export default function ChatPage() {
                     {message.role === 'assistant' && (
                       <MessageActions text={text} />
                     )}
+                    {message.role === 'user' && (
+                      <UserCopyButton text={text} />
+                    )}
                   </div>
                 </div>
               );
@@ -524,6 +540,31 @@ export default function ChatPage() {
           </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Simple copy button for user messages — copies plain text.
+ */
+function UserCopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <div className="mt-1 mr-1 flex justify-end">
+      <button
+        onClick={handleCopy}
+        className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+        title="Copy message"
+      >
+        {copied ? '✓ Copied' : 'Copy'}
+      </button>
     </div>
   );
 }
