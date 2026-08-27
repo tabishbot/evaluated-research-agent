@@ -1,19 +1,45 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
-import { useRef, useEffect, useState } from 'react';
+import { DefaultChatTransport } from 'ai';
+import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import Sidebar from './components/sidebar';
 
 export default function ChatPage() {
-  const { messages, sendMessage, status, error, setMessages, clearError } = useChat();
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [user, setUser] = useState<{ email?: string } | null>(null);
+  const [showMenu, setShowMenu] = useState(false);
+
+  // Use a ref for conversationId so the transport always reads the latest value
+  const conversationIdRef = useRef<string | null>(null);
+  conversationIdRef.current = conversationId;
+
+  // Custom transport that sends conversationId and captures it from response headers
+  const transport = useMemo(() => new DefaultChatTransport({
+    api: '/api/chat',
+    body: () => ({ conversationId: conversationIdRef.current }),
+    fetch: async (url, options) => {
+      const response = await fetch(url, options);
+      // Capture conversation ID from response header
+      const newConvId = response.headers.get('X-Conversation-Id');
+      if (newConvId) {
+        setConversationId(newConvId);
+      }
+      return response;
+    },
+  }), []);
+
+  const { messages, sendMessage, status, error, setMessages, clearError } = useChat({
+    transport,
+  });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [input, setInput] = useState('');
-  const [user, setUser] = useState<{ email?: string } | null>(null);
-  const [showMenu, setShowMenu] = useState(false);
 
   const isLoading = status === 'submitted' || status === 'streaming';
 
@@ -38,6 +64,46 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  // Load conversation history when switching conversations
+  const loadConversation = useCallback(async (convId: string) => {
+    try {
+      const res = await fetch(`/api/conversations/${convId}/messages`);
+      if (!res.ok) return;
+
+      const data = await res.json();
+      const msgs = data.messages || [];
+
+      // Convert DB messages to the format useChat expects
+      const chatMessages = msgs
+        .filter((m: { role: string }) => m.role === 'user' || m.role === 'assistant')
+        .map((m: { id: string; role: string; content: string; created_at: string }) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          parts: [{ type: 'text', text: m.content }],
+          createdAt: new Date(m.created_at),
+        }));
+
+      setMessages(chatMessages);
+      setConversationId(convId);
+    } catch (err) {
+      console.error('Failed to load conversation:', err);
+    }
+  }, [setMessages]);
+
+  // Handle selecting a conversation from the sidebar
+  function handleSelectConversation(id: string) {
+    if (id === conversationId) return;
+    loadConversation(id);
+  }
+
+  // Handle starting a new chat
+  function handleNewChat() {
+    setConversationId(null);
+    setMessages([]);
+    if (error) clearError();
+  }
+
   // Auto-resize textarea
   function handleTextareaChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
     setInput(e.target.value);
@@ -49,7 +115,6 @@ export default function ChatPage() {
   function handleSubmit(e?: React.FormEvent) {
     e?.preventDefault();
     if (!input.trim() || isLoading) return;
-    // Clear any previous error
     if (error) clearError();
     sendMessage({ text: input.trim() });
     setInput('');
@@ -84,10 +149,10 @@ export default function ChatPage() {
     }
     // Clean up LaTeX formatting that doesn't render in markdown
     text = text
-      .replace(/\\\(/g, '') // remove \(
-      .replace(/\\\)/g, '') // remove \)
-      .replace(/\\\[/g, '') // remove \[
-      .replace(/\\\]/g, '') // remove \]
+      .replace(/\\\(/g, '')
+      .replace(/\\\)/g, '')
+      .replace(/\\\[/g, '')
+      .replace(/\\\]/g, '')
       .replace(/\\times/g, '×')
       .replace(/\\div/g, '÷')
       .replace(/\\cdot/g, '·')
@@ -102,166 +167,203 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col">
-      {/* Header */}
-      <header className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div className="flex items-center gap-2">
-          <h1 className="text-lg font-semibold text-primary">AI Research Agent</h1>
-        </div>
-        {user ? (
-          <div className="relative">
+    <div className="flex h-screen">
+      {/* Sidebar */}
+      <Sidebar
+        currentConversationId={conversationId}
+        onSelectConversation={handleSelectConversation}
+        onNewChat={handleNewChat}
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+      />
+
+      {/* Main chat area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Header */}
+        <header className="flex items-center justify-between border-b border-border px-4 py-3">
+          <div className="flex items-center gap-3">
+            {/* Hamburger menu for mobile + sidebar toggle */}
             <button
-              onClick={() => setShowMenu(!showMenu)}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="rounded-lg p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              title="Toggle sidebar"
             >
-              {user.email}
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
             </button>
-            {showMenu && (
-              <div className="absolute right-0 top-full mt-1 w-40 rounded-lg border border-border bg-card shadow-lg z-50">
+            <h1 className="text-lg font-semibold text-primary">AI Research Agent</h1>
+          </div>
+          <div className="flex items-center gap-3">
+            {/* New chat button */}
+            <button
+              onClick={handleNewChat}
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors border border-border rounded-lg px-2.5 py-1.5"
+              title="New chat"
+            >
+              New Chat
+            </button>
+            {user ? (
+              <div className="relative">
                 <button
-                  onClick={handleSignOut}
-                  className="w-full px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground rounded-lg transition-colors"
+                  onClick={() => setShowMenu(!showMenu)}
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors"
                 >
-                  Sign out
+                  {user.email}
                 </button>
+                {showMenu && (
+                  <div className="absolute right-0 top-full mt-1 w-48 rounded-lg border border-border bg-card shadow-lg z-50">
+                    <a
+                      href="/chat/memories"
+                      className="block w-full px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                    >
+                      My Memories
+                    </a>
+                    <button
+                      onClick={handleSignOut}
+                      className="w-full px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground rounded-b-lg transition-colors"
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                )}
               </div>
+            ) : (
+              <a
+                href="/login"
+                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Sign in
+              </a>
             )}
           </div>
-        ) : (
-          <a
-            href="/login"
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Sign in
-          </a>
-        )}
-      </header>
+        </header>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-6">
-        <div className="mx-auto max-w-3xl space-y-6">
-          {visibleMessages.length === 0 && !error && (
-            <div className="flex flex-col items-center justify-center py-20 text-center">
-              <h2 className="text-2xl font-semibold mb-2">AI Research Agent</h2>
-              <p className="text-muted-foreground max-w-md">
-                Ask me anything about AI, machine learning, programming, or
-                technology. I can search the web, query my knowledge base, and
-                calculate for you.
-              </p>
-              <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg">
-                {[
-                  'What is RAG and how does it work?',
-                  'Explain transformers in simple terms',
-                  'What are the latest trends in AI?',
-                  'How does fine-tuning differ from prompt engineering?',
-                ].map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    onClick={() => setInput(suggestion)}
-                    className="rounded-lg border border-border bg-card p-3 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto px-4 py-6">
+          <div className="mx-auto max-w-3xl space-y-6">
+            {visibleMessages.length === 0 && !error && (
+              <div className="flex flex-col items-center justify-center py-20 text-center">
+                <h2 className="text-2xl font-semibold mb-2">AI Research Agent</h2>
+                <p className="text-muted-foreground max-w-md">
+                  Ask me anything about AI, machine learning, programming, or
+                  technology. I can search the web, query my knowledge base, and
+                  calculate for you.
+                </p>
+                <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg">
+                  {[
+                    'What is RAG and how does it work?',
+                    'Explain transformers in simple terms',
+                    'What are the latest trends in AI?',
+                    'How does fine-tuning differ from prompt engineering?',
+                  ].map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      onClick={() => setInput(suggestion)}
+                      className="rounded-lg border border-border bg-card p-3 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {visibleMessages.map((message) => {
-            const text = getMessageText(message);
-            if (!text) return null;
+            {visibleMessages.map((message) => {
+              const text = getMessageText(message);
+              if (!text) return null;
 
-            return (
-              <div
-                key={message.id}
-                className={`flex ${
-                  message.role === 'user' ? 'justify-end' : 'justify-start'
-                }`}
-              >
-                <div className="max-w-[85%]">
-                  <div
-                    className={`rounded-2xl px-4 py-3 ${
-                      message.role === 'user'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-card border border-border'
-                    }`}
-                  >
-                    {message.role === 'assistant' ? (
-                      <div className="prose prose-invert prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                          {text}
-                        </ReactMarkdown>
-                      </div>
-                    ) : (
-                      <p className="text-sm whitespace-pre-wrap">{text}</p>
+              return (
+                <div
+                  key={message.id}
+                  className={`flex ${
+                    message.role === 'user' ? 'justify-end' : 'justify-start'
+                  }`}
+                >
+                  <div className="max-w-[85%]">
+                    <div
+                      className={`rounded-2xl px-4 py-3 ${
+                        message.role === 'user'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-card border border-border'
+                      }`}
+                    >
+                      {message.role === 'assistant' ? (
+                        <div className="prose prose-invert prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            {text}
+                          </ReactMarkdown>
+                        </div>
+                      ) : (
+                        <p className="text-sm whitespace-pre-wrap">{text}</p>
+                      )}
+                    </div>
+                    {message.role === 'assistant' && (
+                      <MessageActions text={text} />
                     )}
                   </div>
-                  {/* Action buttons — outside the message, bottom-left, always visible */}
-                  {message.role === 'assistant' && (
-                    <MessageActions text={text} />
-                  )}
+                </div>
+              );
+            })}
+
+            {/* Inline error message */}
+            {error && (
+              <div className="flex justify-start">
+                <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-red-500/10 border border-red-500/30">
+                  <p className="text-sm text-red-400">
+                    {error.message?.includes('rate')
+                      ? "You've hit the rate limit. Please wait a moment before sending another message."
+                      : error.message || 'Something went wrong. Please try again.'}
+                  </p>
                 </div>
               </div>
-            );
-          })}
+            )}
 
-          {/* Inline error message */}
-          {error && (
-            <div className="flex justify-start">
-              <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-red-500/10 border border-red-500/30">
-                <p className="text-sm text-red-400">
-                  {error.message?.includes('rate')
-                    ? "You've hit the rate limit. Please wait a moment before sending another message."
-                    : error.message || 'Something went wrong. Please try again.'}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Loading indicator */}
-          {isLoading && (
-            <div className="flex justify-start">
-              <div className="bg-card border border-border rounded-2xl px-4 py-3">
-                <div className="flex gap-1">
-                  <span className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce [animation-delay:-0.3s]" />
-                  <span className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce [animation-delay:-0.15s]" />
-                  <span className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" />
+            {/* Loading indicator */}
+            {isLoading && (
+              <div className="flex justify-start">
+                <div className="bg-card border border-border rounded-2xl px-4 py-3">
+                  <div className="flex gap-1">
+                    <span className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce [animation-delay:-0.3s]" />
+                    <span className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce [animation-delay:-0.15s]" />
+                    <span className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" />
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          <div ref={messagesEndRef} />
+            <div ref={messagesEndRef} />
+          </div>
         </div>
-      </div>
 
-      {/* Input */}
-      <div className="border-t border-border px-4 py-4">
-        <form
-          onSubmit={handleSubmit}
-          className="mx-auto flex max-w-3xl items-end gap-2"
-        >
-          <textarea
-            ref={inputRef}
-            value={input}
-            onChange={handleTextareaChange}
-            onKeyDown={handleKeyDown}
-            placeholder="Ask about AI, ML, programming..."
-            rows={1}
-            maxLength={4000}
-            className="flex-1 resize-none rounded-xl border border-border bg-card px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
-          />
-          <button
-            type="submit"
-            disabled={!input.trim() || isLoading}
-            className="rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+        {/* Input */}
+        <div className="border-t border-border px-4 py-4">
+          <form
+            onSubmit={handleSubmit}
+            className="mx-auto flex max-w-3xl items-end gap-2"
           >
-            {isLoading ? '...' : 'Send'}
-          </button>
-        </form>
-        <p className="mx-auto max-w-3xl mt-2 text-xs text-muted-foreground text-center">
-          AI can make mistakes. Verify important information.
-        </p>
+            <textarea
+              ref={inputRef}
+              value={input}
+              onChange={handleTextareaChange}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask about AI, ML, programming..."
+              rows={1}
+              maxLength={4000}
+              className="flex-1 resize-none rounded-xl border border-border bg-card px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || isLoading}
+              className="rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isLoading ? '...' : 'Send'}
+            </button>
+          </form>
+          <p className="mx-auto max-w-3xl mt-2 text-xs text-muted-foreground text-center">
+            AI can make mistakes. Verify important information.
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -273,9 +375,6 @@ export default function ChatPage() {
 function MessageActions({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
 
-  /**
-   * Convert markdown to styled HTML string for clipboard and PDF.
-   */
   async function markdownToHtml(md: string): Promise<string> {
     const { marked } = await import('marked');
     const html = await marked(md, { gfm: true, breaks: true });
@@ -301,15 +400,10 @@ function MessageActions({ text }: { text: string }) {
 </style></head><body>${html}</body></html>`;
   }
 
-  /**
-   * Copy as rich HTML (pastes formatted in Google Docs/Notion) + plain markdown fallback.
-   */
   async function handleCopy() {
     try {
       const { marked } = await import('marked');
       const html = await marked(text, { gfm: true, breaks: true });
-      // Google Docs strips <style> tags — must use inline styles on every element.
-      // Post-process to add inline borders on table cells.
       const styledHtml = html
         .replace(/<table>/g, '<table style="border-collapse: collapse; width: 100%; margin: 12px 0;">')
         .replace(/<th>/g, '<th style="border: 1px solid #000; padding: 8px 12px; text-align: left; background: #f3f4f6; font-weight: 600;">')
@@ -332,17 +426,12 @@ function MessageActions({ text }: { text: string }) {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  /**
-   * Open a print-ready page (user can Save as PDF via browser print dialog).
-   * This is 100% reliable and preserves all formatting perfectly.
-   */
   async function handlePDF() {
     const html = await markdownToHtml(text);
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
     printWindow.document.write(html);
     printWindow.document.close();
-    // Auto-trigger print dialog after content loads
     printWindow.onload = () => printWindow.print();
   }
 

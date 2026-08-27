@@ -103,12 +103,27 @@ You have access to these tools — use them proactively:
 - For conclusions/summaries: use professional language like "Summary", "In summary", "Key takeaway", or "Conclusion" — NEVER use casual phrases like "TL;DR", "Bottom line", "In a nutshell", or "Long story short"`,
 } as const;
 
-export function getSystemPrompt(version: string = CURRENT_PROMPT_VERSION): string {
+export function getSystemPrompt(
+  version: string = CURRENT_PROMPT_VERSION,
+  context?: { memories?: string; summary?: string }
+): string {
   const prompt = systemPrompts[version as keyof typeof systemPrompts];
   if (!prompt) {
     return systemPrompts.v1;
   }
   // Inject current date so the model knows what's "recent"
   const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-  return prompt.replace('{{TODAY}}', today);
+  let result = prompt.replace('{{TODAY}}', today);
+
+  // Inject user memories if available
+  if (context?.memories) {
+    result += `\n\n## User Memories\nThe user has asked you to remember the following. Use this information to personalize your responses:\n${context.memories}`;
+  }
+
+  // Inject conversation summary if available
+  if (context?.summary) {
+    result += `\n\n## Earlier Conversation Summary\nThis is a summary of the earlier part of this conversation (older messages not shown in context):\n${context.summary}`;
+  }
+
+  return result;
 }
