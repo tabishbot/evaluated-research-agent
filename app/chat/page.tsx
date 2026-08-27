@@ -64,6 +64,10 @@ export default function ChatPage() {
     await supabase.auth.signOut();
     setUser(null);
     setShowMenu(false);
+    // Clear all chat state so messages don't persist across accounts
+    setMessages([]);
+    setConversationId(null);
+    setSidebarRefresh((n) => n + 1);
     window.location.href = '/';
   }
 
@@ -221,6 +225,15 @@ export default function ChatPage() {
             >
               New Chat
             </button>
+            {user && (
+              <a
+                href="/chat/memories"
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors border border-border rounded-lg px-2.5 py-1.5"
+                title="My Memories"
+              >
+                Memories
+              </a>
+            )}
             {user ? (
               <div className="relative">
                 <button
@@ -230,16 +243,10 @@ export default function ChatPage() {
                   {user.email}
                 </button>
                 {showMenu && (
-                  <div className="absolute right-0 top-full mt-1 w-48 rounded-lg border border-border bg-card shadow-lg z-50">
-                    <a
-                      href="/chat/memories"
-                      className="block w-full px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                    >
-                      My Memories
-                    </a>
+                  <div className="absolute right-0 top-full mt-1 w-40 rounded-lg border border-border bg-card shadow-lg z-50">
                     <button
                       onClick={handleSignOut}
-                      className="w-full px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground rounded-b-lg transition-colors"
+                      className="w-full px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground rounded-lg transition-colors"
                     >
                       Sign out
                     </button>

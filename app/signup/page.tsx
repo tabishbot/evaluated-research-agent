@@ -2,8 +2,14 @@
 
 import { createClient } from '@/lib/supabase/client';
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+
+const PASSWORD_RULES = [
+  { label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
+  { label: 'One uppercase letter', test: (p: string) => /[A-Z]/.test(p) },
+  { label: 'One lowercase letter', test: (p: string) => /[a-z]/.test(p) },
+  { label: 'One special character (!@#$%...)', test: (p: string) => /[^A-Za-z0-9]/.test(p) },
+];
 
 export default function SignupPage() {
   const [email, setEmail] = useState('');
@@ -11,12 +17,19 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
   const supabase = createClient();
+
+  const allRulesPassed = PASSWORD_RULES.every((r) => r.test(password));
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (!allRulesPassed) {
+      setError('Please meet all password requirements.');
+      return;
+    }
+
     setLoading(true);
 
     const { error } = await supabase.auth.signUp({
@@ -111,18 +124,29 @@ export default function SignupPage() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               required
-              minLength={6}
               className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
             />
-            <p className="text-xs text-muted-foreground">
-              Must be at least 6 characters
-            </p>
+            {/* Real-time password strength indicators */}
+            {password.length > 0 && (
+              <div className="space-y-1 pt-1">
+                {PASSWORD_RULES.map((rule) => (
+                  <div key={rule.label} className="flex items-center gap-2 text-xs">
+                    <span className={rule.test(password) ? 'text-green-400' : 'text-muted-foreground'}>
+                      {rule.test(password) ? '✓' : '○'}
+                    </span>
+                    <span className={rule.test(password) ? 'text-green-400' : 'text-muted-foreground'}>
+                      {rule.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <button
             type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
+            disabled={loading || !allRulesPassed}
+            className="w-full rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? 'Creating account...' : 'Create account'}
           </button>
