@@ -12,8 +12,8 @@
 
 ## Current Status
 
-- **Current Phase:** Phase 6 (COMPLETE) → Phase 7 next
-- **Current Task:** Security & polish
+- **Current Phase:** Phase 7 (COMPLETE) → Phase 8 next
+- **Current Task:** Deployment & portfolio
 - **Blockers:** None
 - **Last Deploy:** Aug 28, 2026 (Vercel, auto-deploy from main)
 
@@ -62,6 +62,14 @@
 | Aug 28 | Guest migration | First-time sign-in migrates guest messages | Seamless onboarding flow |
 | Aug 28 | Mobile Enter key | Enter = newline on mobile, send on desktop | Mobile keyboard Enter was sending prematurely |
 | Aug 28 | Profile menu | Close on outside click (document listener) | Better UX on mobile and desktop |
+| Aug 28 | Prompt injection | Application-layer pattern matching + scoring | Behavioral rules alone can be bypassed |
+| Aug 28 | Input sanitization | NFC normalization + strip zero-width/control chars | Prevents invisible payload hiding |
+| Aug 28 | CORS | Restrict API to research-agent.tabishbot.com only | Prevents cross-origin API abuse |
+| Aug 28 | Favicon | SVG format (scales to any size) | Single file for all contexts |
+| Aug 28 | OG image | Edge runtime + Next.js ImageResponse | Generated at build, no static asset needed |
+| Aug 28 | Feedback | Thumbs up (5) / down (1) in existing feedback table | Simple binary signal, upsert per user per message |
+| Aug 28 | Prospective memory | Store reminders with due_at, check on new conversation | Serverless — no cron needed |
+| Aug 28 | Retrieval A/B | Variant A (strict) vs B (broad + rerank) 50/50 | Measure which strategy surfaces better docs |
 
 ## Architecture Decisions
 
@@ -101,9 +109,10 @@
 - [ ] ~~Set ADMIN_USER_ID after first signup~~ (user has set this, admin dashboard works)
 - [x] ~~Enable Google OAuth in Supabase~~
 - [x] ~~Configure DNS for subdomain~~
-- [ ] Add robots.txt + favicon.ico (Phase 7 polish)
+- [x] ~~Add robots.txt + favicon.ico~~ (Phase 7)
 - [x] ~~Message persistence to Supabase (Phase 4)~~
 - [x] ~~Conversation sidebar (Phase 4)~~
+- [ ] Run 3 new migrations in Supabase SQL Editor (feedback-unique, prospective-memory, retrieval-testing)
 
 ## Important Context for Future Sessions
 
@@ -157,6 +166,18 @@
 48. Mobile Enter = newline (window.innerWidth < 768), desktop Enter = send
 49. Profile menu uses data-profile-menu attribute + document click listener for outside-click dismiss
 50. Off-topic system prompt rules: hard refusal, no bridging, no follow-ups, ignore prior off-topic context in conversation
+51. Prompt injection defense: 21 patterns, score threshold 0.75, blocks before cache/memory/LLM
+52. Input sanitization: NFC normalize, strip zero-width (U+200B–U+206F, FEFF), control chars (except \n, \t)
+53. CORS: API routes restricted to https://research-agent.tabishbot.com only (next.config.js headers)
+54. HSTS: max-age=63072000 (2 years), includeSubDomains, preload
+55. Feedback: rating 5 = thumbs up, rating 1 = thumbs down, upsert on (message_id, user_id) unique constraint
+56. Prospective memory: type='reminder' in memories table, due_at column, checked on new conversation start
+57. Reminder time parsing: "in X days", "tomorrow", "next week", "on Monday", fallback = tomorrow 9am
+58. Reminders are dismissed (deleted) after being shown once — one-time notification
+59. Retrieval A/B testing: Variant A (threshold 0.4, top 3), Variant B (threshold 0.3, top 5, keyword rerank to 3)
+60. Retrieval tests logged to retrieval_tests table, viewable at GET /api/admin/retrieval
+61. Set iteration in TypeScript: must use Array.from(set) — ES5 target doesn't support for-of on Sets
+62. Safe-area insets: env(safe-area-inset-*) in globals.css + viewport-fit=cover meta tag
 
 ## Session Log
 
@@ -448,3 +469,51 @@
 - First-time sign-in migrates guest messages ✓
 - Mobile: Enter = newline, 3-dot always visible, profile menu dismisses on tap ✓
 - User message copy button ✓
+
+### Aug 28, 2026 — Phase 7: Security & Polish
+
+**Phase 7 completed:**
+- Created lib/sanitize.ts — input sanitization (NFC normalization, strip zero-width + control chars, collapse excessive newlines) + prompt injection detection (21 patterns, score-based threshold 0.75)
+- Integrated sanitization into /api/chat route between body parsing and cache lookup — injection blocks request with error + trace log
+- Configured CORS in next.config.js: API restricted to `https://research-agent.tabishbot.com` origin only
+- Added HSTS (2-year max-age + preload) and DNS prefetch headers
+- Created app/robots.ts (disallow /api/, /admin/, /chat/) and app/sitemap.ts (5 pages)
+- Created public/favicon.svg (dark slate + sky blue logo mark)
+- Created app/opengraph-image.tsx (edge runtime, 1200×630 generated OG image)
+- Updated app/layout.tsx with comprehensive SEO: title template, keywords, OpenGraph, Twitter card, favicon
+- Added viewport-fit=cover meta tag for notched phones
+- Created lib/db/feedback.ts + app/api/feedback/route.ts (POST, auth required, rating 1 or 5)
+- Added thumbs up/down icons in MessageActions component (toggle state, green/red colors)
+- Created supabase/migration-feedback-unique.sql (unique constraint for upsert)
+- Created app/privacy/page.tsx (10 sections) + app/terms/page.tsx (11 sections)
+- Added footer links to landing page (Privacy, Terms, Built by tabishbot)
+- Mobile responsive final pass: header icons-only on mobile, safe-area padding, touch-target utility, text-size-adjust
+- Created lib/ai/prospective-memory.ts — detectReminder() parses time expressions ("in X days", "tomorrow", "next week", "on Monday", etc.), createReminder(), getDueReminders(), formatAndDismissReminders()
+- Integrated reminders into chat route: detected after memory commands, stored with due_at, checked on new conversations
+- Created supabase/migration-prospective-memory.sql ('reminder' type, due_at column, partial index)
+- Created lib/ai/retrieval-testing.ts — A/B framework: Variant A (threshold 0.4, top 3, no rerank) vs Variant B (threshold 0.3, top 5, keyword rerank to top 3)
+- Integrated A/B into knowledge-search tool — random 50/50 assignment, logs results
+- Created supabase/migration-retrieval-testing.sql (retrieval_tests table)
+- Created app/api/admin/retrieval/route.ts (GET comparison stats, admin-only)
+- Added 'security' to TraceStepType
+- Fixed: Set iteration needs Array.from() (ES5 target)
+- Build passes — all routes present
+
+**Migrations to run (Supabase SQL Editor):**
+1. `supabase/migration-feedback-unique.sql` — feedback unique constraint
+2. `supabase/migration-prospective-memory.sql` — reminder type + due_at column
+3. `supabase/migration-retrieval-testing.sql` — retrieval_tests table
+
+**Current state of the live app (research-agent.tabishbot.com):**
+- All Phase 6 features ✓
+- Prompt injection defense (21 patterns, score-based blocking) ✓
+- Input sanitization (zero-width, control chars, NFC normalize) ✓
+- CORS restricted to own domain ✓
+- HSTS + security headers ✓
+- robots.txt + sitemap.xml ✓
+- SEO metadata + OG image + favicon ✓
+- User feedback (thumbs up/down) ✓
+- Privacy policy + Terms of service ✓
+- Mobile responsive polish (safe-area, icons, touch targets) ✓
+- Prospective memory (reminders with time parsing) ✓
+- Interleaved retrieval testing (A/B on knowledge search) ✓

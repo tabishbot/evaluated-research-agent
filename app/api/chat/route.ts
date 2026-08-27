@@ -17,6 +17,8 @@ import { getHealthyKeyIndices, markKeyFailed, markKeyHealthy } from '@/lib/circu
 import { getCachedResponse, setCachedResponse, getSemanticCachedResponse, setSemanticCachedResponse } from '@/lib/cache';
 import { generateEmbedding } from '@/lib/ai/tools/knowledge-search';
 import { Trace } from '@/lib/tracing';
+import { processInput } from '@/lib/sanitize';
+import { detectReminder, createReminder, formatAndDismissReminders } from '@/lib/ai/prospective-memory';
 
 export const maxDuration = 60;
 
@@ -63,10 +65,21 @@ export async function POST(req: Request) {
     }
 
     const lastMessage = messages[messages.length - 1];
-    const lastContent = lastMessage?.content ||
+    const rawContent = lastMessage?.content ||
       lastMessage?.parts?.find((p: { type: string; text?: string }) => p.type === 'text')?.text || '';
-    if (lastContent.length > 4000) {
+    if (rawContent.length > 4000) {
       return streamError('Message must be under 4000 characters.');
+    }
+
+    // 3.1 Sanitize input and detect prompt injection
+    const { sanitized: lastContent, injection } = processInput(rawContent);
+
+    if (injection.isInjection) {
+      const injStep = trace.startStep('security', 'injection_detected');
+      trace.endStep(injStep, { score: injection.score, patterns: injection.matchedPatterns });
+      trace.setError('injection_blocked');
+      trace.save().catch(() => {});
+      return streamError("I can't process that request. Please rephrase your question about AI or technology.");
     }
 
     // 3.5 Check response cache — serve instantly for exact repeated queries
@@ -206,6 +219,24 @@ export async function POST(req: Request) {
       trace.endStep(memStep, { actionsFound: memoryActions.length, results: memoryResults.length });
     }
 
+    // 6.5 Reminder detection (authenticated users only)
+    let reminderAck = '';
+    if (authContext.userId && lastContent) {
+      const reminder = detectReminder(lastContent);
+      if (reminder) {
+        const saved = await createReminder({
+          userId: authContext.userId,
+          content: reminder.content,
+          dueAt: reminder.dueAt,
+          sourceMessageId: userMessageId,
+        });
+        if (saved) {
+          const dueStr = reminder.dueAt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+          reminderAck = `Reminder set: "${reminder.content}" — due ${dueStr}`;
+        }
+      }
+    }
+
     // 7. Build context — load stored messages OR use client messages
     const ctxStep = trace.startStep('context_build', 'load_context');
     let contextMessages;
@@ -284,6 +315,23 @@ export async function POST(req: Request) {
     let systemWithMemory = system;
     if (memoryResults.length > 0) {
       systemWithMemory += `\n\n## Memory Actions Just Performed\nThe following memory actions were just processed based on the user's last message. Acknowledge them briefly:\n${memoryResults.map((r) => `- ${r}`).join('\n')}`;
+    }
+
+    // Add reminder acknowledgment if one was just set
+    if (reminderAck) {
+      systemWithMemory += `\n\n## Reminder Just Set\n${reminderAck}\nAcknowledge the reminder briefly in your response.`;
+    }
+
+    // Check for due reminders and inject them (first message in conversation only)
+    if (authContext.userId && !incomingConversationId) {
+      try {
+        const dueReminders = await formatAndDismissReminders(authContext.userId);
+        if (dueReminders) {
+          systemWithMemory += `\n\n## Due Reminders\nThe following reminders are now due. Notify the user about them at the start of your response:\n${dueReminders}`;
+        }
+      } catch {
+        // Reminder check failed — continue without it
+      }
     }
 
     // 11. Build the model list (all Groq keys + Gemini as last resort)

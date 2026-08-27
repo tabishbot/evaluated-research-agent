@@ -296,22 +296,28 @@ export default function ChatPage() {
             </button>
             <h1 className="text-lg font-semibold text-primary">AI Research Agent</h1>
           </div>
-          <div className="flex items-center gap-3">
-            {/* New chat button */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* New chat button — icon-only on mobile */}
             <button
               onClick={handleNewChat}
-              className="text-xs text-muted-foreground hover:text-foreground transition-colors border border-border rounded-lg px-2.5 py-1.5"
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors border border-border rounded-lg px-2 py-1.5 sm:px-2.5"
               title="New chat"
             >
-              New Chat
+              <span className="hidden sm:inline">New Chat</span>
+              <svg className="w-4 h-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
             </button>
             {user && (
               <a
                 href="/chat/memories"
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors border border-border rounded-lg px-2.5 py-1.5"
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors border border-border rounded-lg px-2 py-1.5 sm:px-2.5"
                 title="My Memories"
               >
-                Memories
+                <span className="hidden sm:inline">Memories</span>
+                <svg className="w-4 h-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.26 10.147a60.436 60.436 0 00-.491 6.347A48.627 48.627 0 0112 20.904a48.627 48.627 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.57 50.57 0 00-2.658-.813A59.905 59.905 0 0112 3.493a59.902 59.902 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342" />
+                </svg>
               </a>
             )}
             {user ? (
@@ -471,7 +477,7 @@ export default function ChatPage() {
                       )}
                     </div>
                     {message.role === 'assistant' && (
-                      <MessageActions text={text} />
+                      <MessageActions text={text} messageId={message.id} />
                     )}
                     {message.role === 'user' && (
                       <UserCopyButton text={text} />
@@ -570,10 +576,11 @@ function UserCopyButton({ text }: { text: string }) {
 }
 
 /**
- * Action buttons below each assistant message — Copy (rich) + PDF download.
+ * Action buttons below each assistant message — Copy (rich) + PDF + Thumbs up/down feedback.
  */
-function MessageActions({ text }: { text: string }) {
+function MessageActions({ text, messageId }: { text: string; messageId: string }) {
   const [copied, setCopied] = useState(false);
+  const [feedback, setFeedback] = useState<'up' | 'down' | null>(null);
 
   async function markdownToHtml(md: string): Promise<string> {
     const { marked } = await import('marked');
@@ -635,8 +642,29 @@ function MessageActions({ text }: { text: string }) {
     printWindow.onload = () => printWindow.print();
   }
 
+  async function handleFeedback(type: 'up' | 'down') {
+    const newFeedback = feedback === type ? null : type;
+    setFeedback(newFeedback);
+
+    if (newFeedback) {
+      try {
+        await fetch('/api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messageId,
+            rating: type === 'up' ? 5 : 1,
+          }),
+        });
+      } catch {
+        // Revert on failure
+        setFeedback(feedback);
+      }
+    }
+  }
+
   return (
-    <div className="mt-1 ml-1 flex gap-3">
+    <div className="mt-1 ml-1 flex gap-3 items-center">
       <button
         onClick={handleCopy}
         className="text-xs text-muted-foreground hover:text-foreground transition-colors"
@@ -650,6 +678,27 @@ function MessageActions({ text }: { text: string }) {
         title="Save as PDF (opens print dialog)"
       >
         PDF
+      </button>
+      <span className="w-px h-3 bg-border" />
+      <button
+        onClick={() => handleFeedback('up')}
+        className={`transition-colors ${feedback === 'up' ? 'text-green-400' : 'text-muted-foreground hover:text-foreground'}`}
+        title="Good response"
+      >
+        <svg className="w-3.5 h-3.5" fill={feedback === 'up' ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 9V5a3 3 0 00-3-3l-4 9v11h11.28a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3H14z" />
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3" />
+        </svg>
+      </button>
+      <button
+        onClick={() => handleFeedback('down')}
+        className={`transition-colors ${feedback === 'down' ? 'text-red-400' : 'text-muted-foreground hover:text-foreground'}`}
+        title="Poor response"
+      >
+        <svg className="w-3.5 h-3.5" fill={feedback === 'down' ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 15v4a3 3 0 003 3l4-9V2H5.72a2 2 0 00-2 1.7l-1.38 9a2 2 0 002 2.3H10z" />
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 2h3a2 2 0 012 2v7a2 2 0 01-2 2h-3" />
+        </svg>
       </button>
     </div>
   );

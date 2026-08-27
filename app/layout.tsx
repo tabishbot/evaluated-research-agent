@@ -5,12 +5,53 @@ import './globals.css';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'AI Research Agent — Tech & AI Research Assistant',
+  title: {
+    default: 'AI Research Agent — Tech & AI Research Assistant',
+    template: '%s | AI Research Agent',
+  },
   description:
     'An intelligent AI research assistant specialized in AI, machine learning, and technology topics. Search the web, query a curated knowledge base, and get cited answers.',
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+    process.env.NEXT_PUBLIC_APP_URL || 'https://research-agent.tabishbot.com'
   ),
+  keywords: [
+    'AI research assistant',
+    'machine learning',
+    'artificial intelligence',
+    'tech research',
+    'AI agent',
+    'knowledge base',
+    'RAG',
+    'tool calling',
+  ],
+  authors: [{ name: 'Tabish Ali', url: 'https://tabishbot.com' }],
+  creator: 'tabishbot',
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    url: 'https://research-agent.tabishbot.com',
+    siteName: 'AI Research Agent',
+    title: 'AI Research Agent — Tech & AI Research Assistant',
+    description:
+      'An intelligent AI research assistant with web search, knowledge base, tool calling, and memory. Built by tabishbot.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'AI Research Agent — Tech & AI Research Assistant',
+    description:
+      'An intelligent AI research assistant with web search, knowledge base, tool calling, and memory.',
+    creator: '@tabishbot',
+  },
+  icons: {
+    icon: '/favicon.svg',
+    shortcut: '/favicon.svg',
+    apple: '/favicon.svg',
+  },
+  manifest: undefined,
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({
@@ -20,6 +61,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark">
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+      </head>
       <body className={`${inter.className} bg-background text-foreground`}>
         {children}
       </body>

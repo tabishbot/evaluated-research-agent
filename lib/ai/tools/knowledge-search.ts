@@ -2,6 +2,7 @@ import { tool } from 'ai';
 import { z } from 'zod';
 import { createServiceClient } from '@/lib/supabase/server';
 import { getCachedKnowledgeResults, setCachedKnowledgeResults } from '@/lib/cache';
+import { assignVariant, rerankByKeywordOverlap, logRetrievalTest } from '@/lib/ai/retrieval-testing';
 
 /**
  * Knowledge Base Search Tool — pgvector semantic search.
@@ -96,6 +97,9 @@ export const knowledgeSearchTool = tool({
         return cached;
       }
 
+      // 0.5 Assign retrieval variant (A/B testing)
+      const config = assignVariant();
+
       // 1. Generate embedding for the query
       const queryEmbedding = await generateEmbedding(query);
 
@@ -103,8 +107,8 @@ export const knowledgeSearchTool = tool({
       const supabase = createServiceClient();
       const { data, error } = await supabase.rpc('match_knowledge_docs', {
         query_embedding: JSON.stringify(queryEmbedding),
-        match_threshold: 0.4,
-        match_count: 3,
+        match_threshold: config.matchThreshold,
+        match_count: config.matchCount,
       });
 
       if (error) {
@@ -118,6 +122,14 @@ export const knowledgeSearchTool = tool({
       }
 
       if (!data || data.length === 0) {
+        // Log empty result for A/B tracking
+        logRetrievalTest({
+          variant: config.variant,
+          query,
+          resultCount: 0,
+          topSimilarity: 0,
+        }).catch(() => {});
+
         return {
           success: true,
           results: [],
@@ -126,19 +138,32 @@ export const knowledgeSearchTool = tool({
         };
       }
 
-      // 3. Return matched documents
-      const results = data.map((doc: { id: string; title: string; content: string; category: string; similarity: number }) => ({
+      // 3. Format results
+      let results = data.map((doc: { id: string; title: string; content: string; category: string; similarity: number }) => ({
         title: doc.title,
         content: doc.content.slice(0, 1500), // Limit content length for context window
         category: doc.category,
         similarity: Math.round(doc.similarity * 100) / 100,
       }));
 
+      // 3.5 Re-rank if variant B
+      if (config.rerank) {
+        results = rerankByKeywordOverlap(query, results);
+      }
+
       const result = {
         success: true,
         results,
         query,
       };
+
+      // Log retrieval test result (async, non-blocking)
+      logRetrievalTest({
+        variant: config.variant,
+        query,
+        resultCount: results.length,
+        topSimilarity: results[0]?.similarity || 0,
+      }).catch(() => {});
 
       // Cache the results for future identical queries
       setCachedKnowledgeResults(query, result);

@@ -21,6 +21,7 @@ export type TraceStepType =
   | 'tool_call'
   | 'persistence'
   | 'memory_detection'
+  | 'security'
   | 'error';
 
 export type TraceStep = {

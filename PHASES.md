@@ -12,7 +12,7 @@
 | 4.5 | Production patterns & UX polish | COMPLETE |
 | 5 | Evaluation & observability | COMPLETE |
 | 6 | Admin dashboard | COMPLETE |
-| 7 | Security & polish | NOT STARTED |
+| 7 | Security & polish | COMPLETE |
 | 8 | Deployment & portfolio | NOT STARTED |
 
 ---
@@ -301,19 +301,28 @@
 
 **Goal:** Harden security, polish UI, add remaining features from blog research.
 
-**Duration:** 1-2 sessions
+**Completed Aug 28, 2026.**
+
+**Duration:** 1 session
+
+**Key learnings:**
+- Set iteration in TS needs Array.from() due to ES5 target
+- Next.js 14 metadata routes (robots.ts, sitemap.ts) auto-generate at build time
+- Edge runtime needed for OG image generation (ImageResponse)
+- Prospective memory works without cron — check on conversation start, dismiss after showing
+- A/B retrieval testing requires logging table + async non-blocking writes
 
 **Deliverables:**
-- [ ] Prompt injection defense
-- [ ] Input sanitization
-- [ ] CORS configuration
-- [ ] robots.txt + sitemap.xml
-- [ ] Mobile responsive chat (final pass)
-- [ ] User feedback (thumbs up/down)
-- [ ] Privacy policy + terms pages
-- [ ] OG image, meta tags, favicon
-- [ ] Prospective memory (reminders — "remind me to check this next week")
-- [ ] Interleaved testing for retrieval quality (compare knowledge search strategies)
+- [x] Prompt injection defense
+- [x] Input sanitization
+- [x] CORS configuration
+- [x] robots.txt + sitemap.xml
+- [x] Mobile responsive chat (final pass)
+- [x] User feedback (thumbs up/down)
+- [x] Privacy policy + terms pages
+- [x] OG image, meta tags, favicon
+- [x] Prospective memory (reminders — "remind me to check this next week")
+- [x] Interleaved testing for retrieval quality (compare knowledge search strategies)
 
 **Tasks:**
 1. Add prompt injection detection

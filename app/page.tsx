@@ -79,6 +79,13 @@ export default function Home() {
           )}
         </div>
       </div>
+
+      {/* Footer */}
+      <footer className="fixed bottom-4 sm:bottom-6 text-xs text-muted-foreground flex gap-4">
+        <a href="/privacy" className="hover:text-foreground transition-colors">Privacy</a>
+        <a href="/terms" className="hover:text-foreground transition-colors">Terms</a>
+        <span>Built by <a href="https://tabishbot.com" className="text-primary hover:underline">tabishbot</a></span>
+      </footer>
     </main>
   );
 }
