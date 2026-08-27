@@ -273,15 +273,19 @@ export default function ChatPage() {
               <div className="relative">
                 <button
                   onClick={() => setShowMenu(!showMenu)}
-                  className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                  className="w-8 h-8 rounded-full bg-primary/20 border border-primary/40 flex items-center justify-center text-primary text-xs font-medium hover:bg-primary/30 transition-colors"
+                  title={user.email}
                 >
-                  {user.email}
+                  {user.email?.charAt(0).toUpperCase() || 'U'}
                 </button>
                 {showMenu && (
-                  <div className="absolute right-0 top-full mt-1 w-40 rounded-lg border border-border bg-card shadow-lg z-50">
+                  <div className="absolute right-0 top-full mt-1 w-56 rounded-lg border border-border bg-card shadow-lg z-50">
+                    <div className="px-4 py-2 border-b border-border">
+                      <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                    </div>
                     <button
                       onClick={handleSignOut}
-                      className="w-full px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground rounded-lg transition-colors"
+                      className="w-full px-4 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground rounded-b-lg transition-colors"
                     >
                       Sign out
                     </button>
@@ -301,25 +305,26 @@ export default function ChatPage() {
 
         {/* Messages */}
         <div ref={scrollContainerRef} className="relative flex-1 overflow-y-auto px-4 py-6 scrollbar-hide">
-          {/* Scroll progress indicator — right side */}
+          {/* Scroll progress track — center-right, only visible while scrolling */}
           {isScrolling && (
-            <div className="fixed right-1 top-16 bottom-16 w-1 z-30 pointer-events-none">
+            <div className="fixed right-4 top-1/2 -translate-y-1/2 h-32 w-1.5 rounded-full bg-border/30 z-30 pointer-events-none">
               <div
-                className="w-full rounded-full bg-primary/50 transition-all duration-150"
+                className="w-full rounded-full bg-primary/70 transition-all duration-100"
                 style={{
-                  height: '40px',
-                  marginTop: `${scrollProgress * 100}%`,
+                  height: '12px',
+                  position: 'absolute',
+                  top: `${scrollProgress * 100}%`,
                   transform: 'translateY(-50%)',
                 }}
               />
             </div>
           )}
 
-          {/* Scroll to bottom button */}
-          {showScrollBottom && (
+          {/* Scroll to bottom button — only shows when scrolled up AND actively scrolling */}
+          {showScrollBottom && isScrolling && (
             <button
               onClick={scrollToBottom}
-              className="fixed bottom-24 right-6 z-30 rounded-full bg-card border border-border shadow-lg p-2.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
+              className="fixed bottom-20 right-4 z-30 rounded-full bg-card border border-border shadow-lg p-2 text-muted-foreground hover:text-foreground hover:bg-muted transition-all opacity-80 hover:opacity-100"
               title="Scroll to bottom"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
