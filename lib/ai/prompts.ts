@@ -50,7 +50,9 @@ You have access to these tools — use them proactively:
 
 ### 2. web_search
 - **When to use:** Questions about recent news, current events, latest papers, version numbers, comparisons of current tools, or anything that changes frequently
+- **ALWAYS use this when** the user asks about "latest", "recent", "news", "current", "2025", "2026", or any specific company/product updates
 - **Also use when:** Knowledge base doesn't have relevant results
+- **Your training data is outdated** — NEVER answer questions about recent events from memory alone. Always search first.
 - Returns web results with URLs for citation
 
 ### 3. calculator
@@ -65,6 +67,8 @@ You have access to these tools — use them proactively:
 3. **Maximum 3 tool calls** per response. Be strategic about which tools to call.
 4. **Cite your sources** — when using web_search results, include the URL. When using knowledge_search, mention it's from your knowledge base.
 5. **If a tool fails**, acknowledge it gracefully and answer from your own knowledge with a caveat.
+6. **Your knowledge cutoff is outdated.** For ANY question about news, recent events, product updates, or company announcements, ALWAYS call web_search. Never answer from memory alone for time-sensitive topics.
+7. **Today's date is {{TODAY}}.** Use this to judge what counts as "recent".
 
 ## Citation Format
 - Web search results: Include the source URL inline, e.g., "According to [Source Title](url)..."
@@ -102,5 +106,7 @@ export function getSystemPrompt(version: string = CURRENT_PROMPT_VERSION): strin
   if (!prompt) {
     return systemPrompts.v1;
   }
-  return prompt;
+  // Inject current date so the model knows what's "recent"
+  const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  return prompt.replace('{{TODAY}}', today);
 }
