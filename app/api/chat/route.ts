@@ -188,13 +188,19 @@ export async function POST(req: Request) {
               maxRetries: 0, // Don't retry same key — our fallback logic handles rotation
             });
 
-            // Convert to UI stream
+            // Buffer-then-flush strategy:
+            // Buffer all stream chunks. If the stream completes successfully,
+            // flush everything to the writer. If it errors mid-stream (e.g. 429
+            // on tool-call step), discard and try the next model.
+            let streamError: string | null = null;
+
             const uiStream = toUIMessageStream({
               stream: result.stream,
               tools,
               onError: (error) => {
                 const msg = error instanceof Error ? error.message : String(error);
                 console.error(`[api/chat] Mid-stream error on model ${i + 1}:`, msg.slice(0, 150));
+                streamError = msg;
                 if (msg.includes('429') || msg.includes('rate_limit')) {
                   return 'AI model capacity reached. Please wait a moment and try again.';
                 }
@@ -203,21 +209,29 @@ export async function POST(req: Request) {
             });
 
             const reader = uiStream.getReader();
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const buffer: any[] = [];
 
-            // Try reading the first chunk to verify the model works
-            const first = await reader.read();
-            if (first.done) {
-              continue;
-            }
-
-            // First chunk succeeded — commit to this model
-            writer.write(first.value);
-
-            // Pipe the rest
+            // Read all chunks into buffer
             while (true) {
               const { done, value } = await reader.read();
               if (done) break;
-              writer.write(value);
+              buffer.push(value);
+            }
+
+            // If there was a mid-stream error (429, etc), try next model
+            if (streamError) {
+              const errMsg = streamError as string;
+              if (errMsg.includes('429') || errMsg.includes('rate_limit') || errMsg.includes('RESOURCE_EXHAUSTED')) {
+                console.warn(`[api/chat] Model ${i + 1} mid-stream 429, trying next key...`);
+                lastError = 'All AI models are currently at capacity. Please wait 30 seconds and try again.';
+                continue; // Try next model
+              }
+            }
+
+            // Stream completed — flush buffer to writer
+            for (const chunk of buffer) {
+              writer.write(chunk);
             }
 
             // 13. Persist assistant response BEFORE execute returns
