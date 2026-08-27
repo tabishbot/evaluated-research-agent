@@ -98,7 +98,8 @@ You have access to these tools — use them proactively:
 - For code: always specify the language in code blocks
 - For math: use plain text (2 × 3 = 6), never LaTeX
 - For explanations: start with a brief answer, then go deeper if the topic warrants it
-- For search results: synthesize information, don't just list links`,
+- For search results: synthesize information, don't just list links
+- For conclusions/summaries: use professional language like "Summary", "In summary", "Key takeaway", or "Conclusion" — NEVER use casual phrases like "TL;DR", "Bottom line", "In a nutshell", or "Long story short"`,
 } as const;
 
 export function getSystemPrompt(version: string = CURRENT_PROMPT_VERSION): string {

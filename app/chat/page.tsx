@@ -270,7 +270,6 @@ export default function ChatPage() {
  */
 function MessageActions({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
-  const [generating, setGenerating] = useState(false);
 
   /**
    * Convert markdown to styled HTML string for clipboard and PDF.
@@ -278,26 +277,26 @@ function MessageActions({ text }: { text: string }) {
   async function markdownToHtml(md: string): Promise<string> {
     const { marked } = await import('marked');
     const html = await marked(md, { gfm: true, breaks: true });
-    return `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14px; line-height: 1.7; color: #1a1a1a; max-width: 800px;">
-      <style>
-        table { border-collapse: collapse; width: 100%; margin: 12px 0; }
-        th, td { border: 1px solid #d1d5db; padding: 8px 12px; text-align: left; }
-        th { background: #f3f4f6; font-weight: 600; }
-        code { background: #f3f4f6; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
-        pre { background: #f3f4f6; padding: 12px; border-radius: 8px; overflow-x: auto; border: 1px solid #e5e7eb; }
-        pre code { background: none; padding: 0; }
-        blockquote { border-left: 3px solid #6b7280; margin: 12px 0; padding-left: 12px; color: #4b5563; }
-        h1 { font-size: 1.5em; margin: 16px 0 8px; }
-        h2 { font-size: 1.3em; margin: 14px 0 6px; }
-        h3 { font-size: 1.1em; margin: 12px 0 4px; }
-        ul, ol { margin: 8px 0; padding-left: 24px; }
-        li { margin: 4px 0; }
-        a { color: #2563eb; }
-        hr { border: none; border-top: 1px solid #e5e7eb; margin: 16px 0; }
-        p { margin: 8px 0; }
-      </style>
-      ${html}
-    </div>`;
+    return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14px; line-height: 1.7; color: #1a1a1a; max-width: 800px; margin: 0 auto; padding: 40px 20px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+  th, td { border: 1px solid #d1d5db; padding: 8px 12px; text-align: left; }
+  th { background: #f3f4f6; font-weight: 600; }
+  code { background: #f3f4f6; padding: 2px 6px; border-radius: 4px; font-size: 13px; font-family: 'SF Mono', Menlo, monospace; }
+  pre { background: #f3f4f6; padding: 12px; border-radius: 8px; overflow-x: auto; border: 1px solid #e5e7eb; }
+  pre code { background: none; padding: 0; }
+  blockquote { border-left: 3px solid #6b7280; margin: 12px 0; padding-left: 12px; color: #4b5563; }
+  h1 { font-size: 1.5em; margin: 16px 0 8px; }
+  h2 { font-size: 1.3em; margin: 14px 0 6px; }
+  h3 { font-size: 1.1em; margin: 12px 0 4px; }
+  ul, ol { margin: 8px 0; padding-left: 24px; }
+  li { margin: 4px 0; }
+  a { color: #2563eb; }
+  hr { border: none; border-top: 1px solid #e5e7eb; margin: 16px 0; }
+  p { margin: 8px 0; }
+  @media print { body { padding: 0; } }
+</style></head><body>${html}</body></html>`;
   }
 
   /**
@@ -305,15 +304,16 @@ function MessageActions({ text }: { text: string }) {
    */
   async function handleCopy() {
     try {
-      const html = await markdownToHtml(text);
+      const { marked } = await import('marked');
+      const html = await marked(text, { gfm: true, breaks: true });
+      const styledHtml = `<div style="font-family: -apple-system, sans-serif; font-size: 14px; line-height: 1.7; color: #1a1a1a;">${html}</div>`;
       await navigator.clipboard.write([
         new ClipboardItem({
-          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/html': new Blob([styledHtml], { type: 'text/html' }),
           'text/plain': new Blob([text], { type: 'text/plain' }),
         }),
       ]);
     } catch {
-      // Fallback for browsers that don't support ClipboardItem
       await navigator.clipboard.writeText(text);
     }
     setCopied(true);
@@ -321,46 +321,17 @@ function MessageActions({ text }: { text: string }) {
   }
 
   /**
-   * Generate PDF from rendered HTML.
+   * Open a print-ready page (user can Save as PDF via browser print dialog).
+   * This is 100% reliable and preserves all formatting perfectly.
    */
   async function handlePDF() {
-    setGenerating(true);
-    try {
-      const html2pdf = (await import('html2pdf.js')).default;
-      const html = await markdownToHtml(text);
-
-      // Create a container with the rendered content
-      const container = document.createElement('div');
-      container.innerHTML = html;
-      container.style.position = 'fixed';
-      container.style.left = '0';
-      container.style.top = '0';
-      container.style.width = '800px';
-      container.style.padding = '20px';
-      container.style.background = '#fff';
-      container.style.zIndex = '-9999';
-      container.style.opacity = '0';
-      document.body.appendChild(container);
-
-      // Wait a tick for styles to apply
-      await new Promise((r) => setTimeout(r, 100));
-
-      await html2pdf()
-        .set({
-          margin: [15, 15, 15, 15],
-          filename: 'ai-response.pdf',
-          html2canvas: { scale: 2, useCORS: true, width: 800 },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        })
-        .from(container)
-        .save();
-
-      document.body.removeChild(container);
-    } catch (err) {
-      console.error('PDF generation failed:', err);
-    } finally {
-      setGenerating(false);
-    }
+    const html = await markdownToHtml(text);
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+    printWindow.document.write(html);
+    printWindow.document.close();
+    // Auto-trigger print dialog after content loads
+    printWindow.onload = () => printWindow.print();
   }
 
   return (
@@ -374,11 +345,10 @@ function MessageActions({ text }: { text: string }) {
       </button>
       <button
         onClick={handlePDF}
-        disabled={generating}
-        className="text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
-        title="Download as PDF"
+        className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+        title="Save as PDF (opens print dialog)"
       >
-        {generating ? '...' : 'PDF'}
+        PDF
       </button>
     </div>
   );
