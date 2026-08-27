@@ -68,7 +68,9 @@ export async function POST(req: Request) {
       if (cachedResponse) {
         const stream = createUIMessageStream({
           execute: async ({ writer }) => {
+            writer.write({ type: 'text-start', id: 'cached-0' });
             writer.write({ type: 'text-delta', delta: cachedResponse, id: 'cached-0' });
+            writer.write({ type: 'text-end', id: 'cached-0' });
           },
         });
         return createUIMessageStreamResponse({ stream });
@@ -81,7 +83,9 @@ export async function POST(req: Request) {
         if (semanticHit) {
           const stream = createUIMessageStream({
             execute: async ({ writer }) => {
+              writer.write({ type: 'text-start', id: 'cached-0' });
               writer.write({ type: 'text-delta', delta: semanticHit.response, id: 'cached-0' });
+              writer.write({ type: 'text-end', id: 'cached-0' });
             },
           });
           return createUIMessageStreamResponse({ stream });
