@@ -306,10 +306,20 @@ function MessageActions({ text }: { text: string }) {
     try {
       const { marked } = await import('marked');
       const html = await marked(text, { gfm: true, breaks: true });
-      const styledHtml = `<div style="font-family: -apple-system, sans-serif; font-size: 14px; line-height: 1.7; color: #1a1a1a;">${html}</div>`;
+      // Google Docs strips <style> tags — must use inline styles on every element.
+      // Post-process to add inline borders on table cells.
+      const styledHtml = html
+        .replace(/<table>/g, '<table style="border-collapse: collapse; width: 100%; margin: 12px 0;">')
+        .replace(/<th>/g, '<th style="border: 1px solid #000; padding: 8px 12px; text-align: left; background: #f3f4f6; font-weight: 600;">')
+        .replace(/<th /g, '<th style="border: 1px solid #000; padding: 8px 12px; text-align: left; background: #f3f4f6; font-weight: 600;" ')
+        .replace(/<td>/g, '<td style="border: 1px solid #000; padding: 8px 12px; text-align: left;">')
+        .replace(/<td /g, '<td style="border: 1px solid #000; padding: 8px 12px; text-align: left;" ')
+        .replace(/<code>/g, '<code style="background: #f3f4f6; padding: 2px 6px; border-radius: 4px; font-size: 13px; font-family: monospace;">')
+        .replace(/<pre>/g, '<pre style="background: #f3f4f6; padding: 12px; border-radius: 8px; border: 1px solid #e5e7eb; overflow-x: auto;">');
+      const wrapper = `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14px; line-height: 1.7; color: #1a1a1a;">${styledHtml}</div>`;
       await navigator.clipboard.write([
         new ClipboardItem({
-          'text/html': new Blob([styledHtml], { type: 'text/html' }),
+          'text/html': new Blob([wrapper], { type: 'text/html' }),
           'text/plain': new Blob([text], { type: 'text/plain' }),
         }),
       ]);
