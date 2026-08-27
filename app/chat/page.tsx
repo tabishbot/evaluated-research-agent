@@ -38,11 +38,16 @@ export default function ChatPage() {
 
   const { messages, sendMessage, status, error, setMessages, clearError } = useChat({
     transport,
+    onFinish: () => {
+      // Refresh sidebar after each response completes (updates order + shows new conversations)
+      setSidebarRefresh((n) => n + 1);
+    },
   });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [input, setInput] = useState('');
+  const [loadingConversation, setLoadingConversation] = useState(false);
 
   const isLoading = status === 'submitted' || status === 'streaming';
 
@@ -69,9 +74,17 @@ export default function ChatPage() {
 
   // Load conversation history when switching conversations
   const loadConversation = useCallback(async (convId: string) => {
+    // Immediately clear current messages and show loading
+    setMessages([]);
+    setConversationId(convId);
+    setLoadingConversation(true);
+
     try {
       const res = await fetch(`/api/conversations/${convId}/messages`);
-      if (!res.ok) return;
+      if (!res.ok) {
+        setLoadingConversation(false);
+        return;
+      }
 
       const data = await res.json();
       const msgs = data.messages || [];
@@ -88,9 +101,10 @@ export default function ChatPage() {
         }));
 
       setMessages(chatMessages);
-      setConversationId(convId);
     } catch (err) {
       console.error('Failed to load conversation:', err);
+    } finally {
+      setLoadingConversation(false);
     }
   }, [setMessages]);
 
@@ -246,7 +260,33 @@ export default function ChatPage() {
         {/* Messages */}
         <div className="flex-1 overflow-y-auto px-4 py-6">
           <div className="mx-auto max-w-3xl space-y-6">
-            {visibleMessages.length === 0 && !error && (
+            {/* Loading skeleton when switching conversations */}
+            {loadingConversation && (
+              <div className="space-y-6 animate-pulse">
+                <div className="flex justify-end">
+                  <div className="h-10 w-48 rounded-2xl bg-muted" />
+                </div>
+                <div className="flex justify-start">
+                  <div className="space-y-2 max-w-[70%]">
+                    <div className="h-4 w-64 rounded bg-muted" />
+                    <div className="h-4 w-80 rounded bg-muted" />
+                    <div className="h-4 w-56 rounded bg-muted" />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <div className="h-10 w-36 rounded-2xl bg-muted" />
+                </div>
+                <div className="flex justify-start">
+                  <div className="space-y-2 max-w-[70%]">
+                    <div className="h-4 w-72 rounded bg-muted" />
+                    <div className="h-4 w-60 rounded bg-muted" />
+                    <div className="h-4 w-48 rounded bg-muted" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!loadingConversation && visibleMessages.length === 0 && !error && (
               <div className="flex flex-col items-center justify-center py-20 text-center">
                 <h2 className="text-2xl font-semibold mb-2">AI Research Agent</h2>
                 <p className="text-muted-foreground max-w-md">

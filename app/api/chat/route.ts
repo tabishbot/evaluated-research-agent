@@ -165,6 +165,9 @@ export async function POST(req: Request) {
     const allModels: LanguageModel[] = [...groqFallbackModels, geminiModel];
 
     // 12. Stream response with fallback logic
+    // Capture conversationId in a const for use inside execute
+    const convId = conversationId;
+
     const stream = createUIMessageStream({
       execute: async ({ writer }) => {
         let lastError: string = 'Something went wrong. Please try again.';
@@ -215,15 +218,27 @@ export async function POST(req: Request) {
               writer.write(value);
             }
 
-            // 13. Post-stream: persist assistant response
-            // Use result.text which resolves after the full stream
-            if (conversationId) {
-              // Don't await — let it run in the background
-              // But we need to keep the result reference alive
-              const resultRef = result;
-              setTimeout(() => {
-                persistAssistantMessage(conversationId!, resultRef);
-              }, 100);
+            // 13. Persist assistant response BEFORE execute returns
+            // result.text resolves after the stream is fully consumed (which just happened above)
+            if (convId) {
+              try {
+                const content = await result.text;
+                if (content && content.trim()) {
+                  await saveMessage({
+                    conversationId: convId,
+                    role: 'assistant',
+                    content: content.trim(),
+                  });
+                  // Update conversation timestamp so it moves to top of sidebar
+                  await updateConversation(convId, {});
+                  // Summarize if needed (fire and forget — ok to not await this one)
+                  summarizeIfNeeded(convId).catch((err) => {
+                    console.error('[api/chat] Summarization error:', err);
+                  });
+                }
+              } catch (persistErr) {
+                console.error('[api/chat] Failed to persist:', persistErr);
+              }
             }
 
             return; // Success
@@ -259,37 +274,5 @@ export async function POST(req: Request) {
   } catch (error: unknown) {
     console.error('[api/chat] Unhandled error:', error);
     return streamError('Something went wrong. Please try again.');
-  }
-}
-
-/**
- * Persist assistant response to the database after stream completes.
- * Also triggers summarization if needed. Runs async (fire-and-forget).
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function persistAssistantMessage(conversationId: string, result: any) {
-  try {
-    // result.text is a Promise that resolves to the full generated text
-    const content = await result.text;
-
-    if (content && content.trim()) {
-      await saveMessage({
-        conversationId,
-        role: 'assistant',
-        content: content.trim(),
-      });
-
-      // Update conversation timestamp
-      await updateConversation(conversationId, {});
-
-      // Check if summarization is needed (fire and forget)
-      summarizeIfNeeded(conversationId).catch((err) => {
-        console.error('[api/chat] Summarization error:', err);
-      });
-    } else {
-      console.warn('[api/chat] Empty response text, not persisting.');
-    }
-  } catch (err) {
-    console.error('[api/chat] Failed to persist assistant message:', err);
   }
 }
