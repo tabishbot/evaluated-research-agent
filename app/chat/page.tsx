@@ -178,7 +178,6 @@ export default function ChatPage() {
               >
                 <div className="max-w-[85%]">
                   <div
-                    id={`msg-${message.id}`}
                     className={`rounded-2xl px-4 py-3 ${
                       message.role === 'user'
                         ? 'bg-primary text-primary-foreground'
@@ -197,7 +196,7 @@ export default function ChatPage() {
                   </div>
                   {/* Action buttons — outside the message, bottom-left, always visible */}
                   {message.role === 'assistant' && (
-                    <MessageActions text={text} messageId={message.id} />
+                    <MessageActions text={text} />
                   )}
                 </div>
               </div>
@@ -267,83 +266,96 @@ export default function ChatPage() {
 }
 
 /**
- * Action buttons below each assistant message — Copy (markdown) + PDF download.
+ * Action buttons below each assistant message — Copy (rich) + PDF download.
  */
-function MessageActions({ text, messageId }: { text: string; messageId: string }) {
+function MessageActions({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   const [generating, setGenerating] = useState(false);
 
+  /**
+   * Convert markdown to styled HTML string for clipboard and PDF.
+   */
+  async function markdownToHtml(md: string): Promise<string> {
+    const { marked } = await import('marked');
+    const html = await marked(md, { gfm: true, breaks: true });
+    return `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14px; line-height: 1.7; color: #1a1a1a; max-width: 800px;">
+      <style>
+        table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+        th, td { border: 1px solid #d1d5db; padding: 8px 12px; text-align: left; }
+        th { background: #f3f4f6; font-weight: 600; }
+        code { background: #f3f4f6; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+        pre { background: #f3f4f6; padding: 12px; border-radius: 8px; overflow-x: auto; border: 1px solid #e5e7eb; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid #6b7280; margin: 12px 0; padding-left: 12px; color: #4b5563; }
+        h1 { font-size: 1.5em; margin: 16px 0 8px; }
+        h2 { font-size: 1.3em; margin: 14px 0 6px; }
+        h3 { font-size: 1.1em; margin: 12px 0 4px; }
+        ul, ol { margin: 8px 0; padding-left: 24px; }
+        li { margin: 4px 0; }
+        a { color: #2563eb; }
+        hr { border: none; border-top: 1px solid #e5e7eb; margin: 16px 0; }
+        p { margin: 8px 0; }
+      </style>
+      ${html}
+    </div>`;
+  }
+
+  /**
+   * Copy as rich HTML (pastes formatted in Google Docs/Notion) + plain markdown fallback.
+   */
   async function handleCopy() {
-    await navigator.clipboard.writeText(text);
+    try {
+      const html = await markdownToHtml(text);
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([text], { type: 'text/plain' }),
+        }),
+      ]);
+    } catch {
+      // Fallback for browsers that don't support ClipboardItem
+      await navigator.clipboard.writeText(text);
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
 
+  /**
+   * Generate PDF from rendered HTML.
+   */
   async function handlePDF() {
     setGenerating(true);
     try {
-      // Dynamically import html2pdf (client-side only)
       const html2pdf = (await import('html2pdf.js')).default;
+      const html = await markdownToHtml(text);
 
-      // Find the rendered message element and clone it for PDF
-      const messageEl = document.getElementById(`msg-${messageId}`);
-      if (!messageEl) {
-        // Fallback: create a temporary element from markdown
-        const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = text;
-        document.body.appendChild(tempDiv);
-        await html2pdf()
-          .set({
-            margin: [10, 10, 10, 10],
-            filename: 'response.pdf',
-            html2canvas: { scale: 2 },
-            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-          })
-          .from(tempDiv)
-          .save();
-        document.body.removeChild(tempDiv);
-        return;
-      }
+      // Create a container with the rendered content
+      const container = document.createElement('div');
+      container.innerHTML = html;
+      container.style.position = 'fixed';
+      container.style.left = '0';
+      container.style.top = '0';
+      container.style.width = '800px';
+      container.style.padding = '20px';
+      container.style.background = '#fff';
+      container.style.zIndex = '-9999';
+      container.style.opacity = '0';
+      document.body.appendChild(container);
 
-      // Clone the element to avoid modifying the DOM
-      const clone = messageEl.cloneNode(true) as HTMLElement;
-      // Style for PDF (light theme for readability)
-      clone.style.cssText = 'color: #1a1a1a; background: #fff; padding: 20px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.6; max-width: 800px;';
-      // Fix prose colors for print
-      clone.querySelectorAll('*').forEach((el) => {
-        const htmlEl = el as HTMLElement;
-        htmlEl.style.color = '#1a1a1a';
-        htmlEl.style.borderColor = '#e5e7eb';
-      });
-      clone.querySelectorAll('code').forEach((el) => {
-        el.style.background = '#f3f4f6';
-        el.style.color = '#1a1a1a';
-      });
-      clone.querySelectorAll('pre').forEach((el) => {
-        el.style.background = '#f3f4f6';
-        el.style.border = '1px solid #e5e7eb';
-      });
-      clone.querySelectorAll('th').forEach((el) => {
-        el.style.background = '#f9fafb';
-        el.style.fontWeight = '600';
-      });
-
-      // Temporarily add to DOM for rendering
-      clone.style.position = 'absolute';
-      clone.style.left = '-9999px';
-      document.body.appendChild(clone);
+      // Wait a tick for styles to apply
+      await new Promise((r) => setTimeout(r, 100));
 
       await html2pdf()
         .set({
           margin: [15, 15, 15, 15],
           filename: 'ai-response.pdf',
-          html2canvas: { scale: 2, useCORS: true },
+          html2canvas: { scale: 2, useCORS: true, width: 800 },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         })
-        .from(clone)
+        .from(container)
         .save();
 
-      document.body.removeChild(clone);
+      document.body.removeChild(container);
     } catch (err) {
       console.error('PDF generation failed:', err);
     } finally {
@@ -356,7 +368,7 @@ function MessageActions({ text, messageId }: { text: string; messageId: string }
       <button
         onClick={handleCopy}
         className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-        title="Copy as markdown"
+        title="Copy (pastes formatted in Docs/Notion)"
       >
         {copied ? '✓ Copied' : 'Copy'}
       </button>
@@ -366,7 +378,7 @@ function MessageActions({ text, messageId }: { text: string; messageId: string }
         className="text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
         title="Download as PDF"
       >
-        {generating ? 'Generating...' : 'PDF'}
+        {generating ? '...' : 'PDF'}
       </button>
     </div>
   );
