@@ -77,13 +77,17 @@ export async function POST(req: Request) {
     return result.toUIMessageStreamResponse({
       onError: (error) => {
         const msg = error instanceof Error ? error.message : String(error);
-        if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
-          return 'The AI service is temporarily busy. Please try again in a moment.';
+        console.error('[api/chat] Response stream error:', msg);
+        if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('rate')) {
+          return 'The AI service is temporarily busy due to high demand. Please wait 30 seconds and try again.';
         }
-        if (msg.includes('timeout')) {
-          return 'The request took too long. Please try again.';
+        if (msg.includes('timeout') || msg.includes('AbortError') || msg.includes('DEADLINE_EXCEEDED')) {
+          return 'The response took too long. This can happen with complex questions. Please try again.';
         }
-        return 'Something went wrong. Please try again.';
+        if (msg.includes('503') || msg.includes('unavailable')) {
+          return 'The AI service is temporarily unavailable. Please try again in a moment.';
+        }
+        return 'Something went wrong. Please try again in a few seconds.';
       },
     });
   } catch (error: unknown) {
