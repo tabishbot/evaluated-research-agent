@@ -5,13 +5,17 @@ import type { LanguageModel } from 'ai';
 /**
  * Model configuration with multi-key Groq fallback.
  *
- * Uses up to 5 Groq API keys in fallback order. When one key hits a rate limit
+ * Uses GPT-OSS 20B (faster, fewer tokens per response than 120B).
+ * Up to 5 Groq API keys in fallback order. When one key hits a rate limit
  * or errors, the next key is tried. This effectively multiplies the free tier.
+ *
+ * GPT-OSS 20B: 1000 t/s, 250K TPM, same 200K TPD per key
+ * With 5 keys: ~1M tokens/day total
  *
  * Env vars: GROQ_API_KEY, GROQ_API_KEY_2, GROQ_API_KEY_3, GROQ_API_KEY_4, GROQ_API_KEY_5
  */
 
-const GROQ_MODEL = 'openai/gpt-oss-120b';
+const GROQ_MODEL = 'openai/gpt-oss-20b';
 
 // Collect all available Groq API keys
 const groqKeys: string[] = [

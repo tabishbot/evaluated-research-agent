@@ -76,7 +76,7 @@ export async function POST(req: Request) {
               messages: contextMessages,
               tools,
               stopWhen: isStepCount(3),
-              maxOutputTokens: 4096,
+              maxOutputTokens: 2048,
               temperature: 0.7,
               timeout: 45000,
             });

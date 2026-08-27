@@ -7,7 +7,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 export default function ChatPage() {
-  const { messages, sendMessage, status, error, setMessages } = useChat();
+  const { messages, sendMessage, status, error, setMessages, clearError } = useChat();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -49,6 +49,8 @@ export default function ChatPage() {
   function handleSubmit(e?: React.FormEvent) {
     e?.preventDefault();
     if (!input.trim() || isLoading) return;
+    // Clear any previous error
+    if (error) clearError();
     sendMessage({ text: input.trim() });
     setInput('');
     if (inputRef.current) {
