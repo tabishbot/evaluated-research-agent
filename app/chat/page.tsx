@@ -71,15 +71,32 @@ export default function ChatPage() {
     return text.trim().length > 0;
   });
 
-  // Extract text content from message parts
+  // Extract text content from message parts and clean up LaTeX
   function getMessageText(message: typeof messages[number]): string {
+    let text = '';
     if (message.parts) {
-      return message.parts
+      text = message.parts
         .filter((part): part is { type: 'text'; text: string } => part.type === 'text')
         .map((part) => part.text)
         .join('');
     }
-    return '';
+    // Clean up LaTeX formatting that doesn't render in markdown
+    text = text
+      .replace(/\\\(/g, '') // remove \(
+      .replace(/\\\)/g, '') // remove \)
+      .replace(/\\\[/g, '') // remove \[
+      .replace(/\\\]/g, '') // remove \]
+      .replace(/\\times/g, '×')
+      .replace(/\\div/g, '÷')
+      .replace(/\\cdot/g, '·')
+      .replace(/\\pm/g, '±')
+      .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+      .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1/$2)')
+      .replace(/\\neq/g, '≠')
+      .replace(/\\leq/g, '≤')
+      .replace(/\\geq/g, '≥')
+      .replace(/\\approx/g, '≈');
+    return text;
   }
 
   return (

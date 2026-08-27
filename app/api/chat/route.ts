@@ -1,64 +1,67 @@
-import { streamText, isStepCount, convertToModelMessages } from 'ai';
-import { chatModel, fallbackModel } from '@/lib/ai/model';
+import { streamText, isStepCount, convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse } from 'ai';
+import { chatModel } from '@/lib/ai/model';
 import { getSystemPrompt } from '@/lib/ai/prompts';
 import { getAuthContext } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/rate-limit';
-import { errorResponse } from '@/lib/errors';
 import { webSearchTool } from '@/lib/ai/tools/web-search';
 import { knowledgeSearchTool } from '@/lib/ai/tools/knowledge-search';
 import { calculatorTool } from '@/lib/ai/tools/calculator';
 
-export const maxDuration = 60; // Allow up to 60s for streaming responses
+export const maxDuration = 60;
 
-// Tool definitions for streamText
+// Tool definitions
 const tools = {
   web_search: webSearchTool,
   knowledge_search: knowledgeSearchTool,
   calculator: calculatorTool,
 };
 
+/**
+ * Return an error as a UIMessage stream so the client displays it correctly.
+ */
+function streamError(message: string): Response {
+  const stream = createUIMessageStream({
+    execute: async ({ writer }) => {
+      writer.write({ type: 'error', errorText: message });
+    },
+  });
+  return createUIMessageStreamResponse({ stream });
+}
+
 export async function POST(req: Request) {
   try {
-    // 1. Get auth context
+    // 1. Auth context
     const authContext = await getAuthContext();
 
-    // 2. Check rate limit
+    // 2. Rate limit
     const rateLimitResult = await checkRateLimit(authContext);
     if (!rateLimitResult.allowed) {
-      return errorResponse('RATE_LIMITED', rateLimitResult.message);
+      const msg = rateLimitResult.message || "You've reached the rate limit. Please wait before sending another message.";
+      return streamError(msg);
     }
 
-    // 3. Parse and validate request body
+    // 3. Parse body
     const body = await req.json();
     const { messages } = body;
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
-      return errorResponse('VALIDATION_ERROR', 'Messages array is required');
+      return streamError('Please enter a message.');
     }
 
-    // Validate last message length (check both content and parts formats)
+    // Validate length
     const lastMessage = messages[messages.length - 1];
-    const lastContent = lastMessage?.content || 
+    const lastContent = lastMessage?.content ||
       lastMessage?.parts?.find((p: { type: string; text?: string }) => p.type === 'text')?.text || '';
     if (lastContent.length > 4000) {
-      return errorResponse(
-        'VALIDATION_ERROR',
-        'Message must be under 4000 characters'
-      );
+      return streamError('Message must be under 4000 characters.');
     }
 
-    // Limit context window to last 20 messages
+    // 4. Convert messages and call model
     const limitedMessages = messages.slice(-20);
-    
-    // Convert UIMessages (parts format) to ModelMessages for streamText
     const contextMessages = await convertToModelMessages(limitedMessages);
 
-    // 4. Determine which model to use
-    // Try Gemini first, but if no fallback available, just use Gemini directly
-    const selectedModel = chatModel;
-
     const result = streamText({
-      model: selectedModel,
+      model: chatModel,
       system: getSystemPrompt('v2'),
       messages: contextMessages,
       tools,
@@ -67,33 +70,24 @@ export async function POST(req: Request) {
       temperature: 0.7,
       timeout: 55000,
       onError: async ({ error }) => {
-        // Log error for debugging
         console.error('[api/chat] Stream error:', error);
       },
     });
 
     return result.toUIMessageStreamResponse({
       onError: (error) => {
-        // Check if it's a rate limit error and we have a fallback
-        const errorStr = error instanceof Error ? error.message : String(error);
-        if (
-          (errorStr.includes('429') || errorStr.includes('RESOURCE_EXHAUSTED')) &&
-          fallbackModel
-        ) {
-          console.log('[api/chat] Gemini rate limited, client should retry');
-        }
-        // Return a user-friendly error message
-        if (errorStr.includes('429') || errorStr.includes('RESOURCE_EXHAUSTED')) {
+        const msg = error instanceof Error ? error.message : String(error);
+        if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
           return 'The AI service is temporarily busy. Please try again in a moment.';
         }
-        if (errorStr.includes('timeout')) {
+        if (msg.includes('timeout')) {
           return 'The request took too long. Please try again.';
         }
-        return 'An error occurred. Please try again.';
+        return 'Something went wrong. Please try again.';
       },
     });
   } catch (error: unknown) {
-    console.error('[api/chat] Error:', error);
-    return errorResponse('INTERNAL_ERROR');
+    console.error('[api/chat] Unhandled error:', error);
+    return streamError('Something went wrong. Please try again.');
   }
 }
