@@ -78,3 +78,15 @@
     @apply border-l-2 border-primary/50;
   }
 }
+
+
+/* Hide default scrollbar on messages container (custom indicator used instead) */
+@layer utilities {
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}

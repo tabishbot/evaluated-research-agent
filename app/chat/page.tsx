@@ -46,8 +46,13 @@ export default function ChatPage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState('');
   const [loadingConversation, setLoadingConversation] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [isScrolling, setIsScrolling] = useState(false);
+  const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const isLoading = status === 'submitted' || status === 'streaming';
 
@@ -75,6 +80,36 @@ export default function ChatPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  // Track scroll position for progress indicator and "scroll to bottom" button
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    function handleScroll() {
+      if (!container) return;
+      const { scrollTop, scrollHeight, clientHeight } = container;
+      const maxScroll = scrollHeight - clientHeight;
+
+      // Show "scroll to bottom" when not near the bottom (>100px away)
+      setShowScrollBottom(maxScroll > 100 && scrollTop < maxScroll - 100);
+
+      // Calculate scroll progress (0 to 1)
+      setScrollProgress(maxScroll > 0 ? scrollTop / maxScroll : 0);
+
+      // Show scrollbar indicator while scrolling
+      setIsScrolling(true);
+      if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = setTimeout(() => setIsScrolling(false), 1500);
+    }
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  function scrollToBottom() {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }
 
   // Load conversation history when switching conversations
   const loadConversation = useCallback(async (convId: string) => {
@@ -265,7 +300,33 @@ export default function ChatPage() {
         </header>
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-4 py-6">
+        <div ref={scrollContainerRef} className="relative flex-1 overflow-y-auto px-4 py-6 scrollbar-hide">
+          {/* Scroll progress indicator — right side */}
+          {isScrolling && (
+            <div className="fixed right-1 top-16 bottom-16 w-1 z-30 pointer-events-none">
+              <div
+                className="w-full rounded-full bg-primary/50 transition-all duration-150"
+                style={{
+                  height: '40px',
+                  marginTop: `${scrollProgress * 100}%`,
+                  transform: 'translateY(-50%)',
+                }}
+              />
+            </div>
+          )}
+
+          {/* Scroll to bottom button */}
+          {showScrollBottom && (
+            <button
+              onClick={scrollToBottom}
+              className="fixed bottom-24 right-6 z-30 rounded-full bg-card border border-border shadow-lg p-2.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
+              title="Scroll to bottom"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+              </svg>
+            </button>
+          )}
           <div className="mx-auto max-w-3xl space-y-6">
             {/* Loading skeleton when switching conversations */}
             {loadingConversation && (
