@@ -9,6 +9,7 @@
 | 2 | Basic streaming chat | COMPLETE |
 | 3 | Knowledge base + tools | COMPLETE |
 | 4 | Memory & context | COMPLETE |
+| 4.5 | Production patterns & UX polish | COMPLETE |
 | 5 | Evaluation & observability | NOT STARTED |
 | 6 | Admin dashboard | NOT STARTED |
 | 7 | Security & polish | NOT STARTED |
@@ -184,9 +185,50 @@
 
 ---
 
+## Phase 4.5: Production Patterns & UX Polish (COMPLETE)
+
+**Goal:** Reliability, performance, and UX improvements based on real-world testing and blog research.
+
+**Completed Aug 27, 2026.**
+
+**Key learnings:**
+- Buffer-then-flush kills perceived speed — real-time streaming with graceful mid-stream error handling is better
+- Circuit breaker is essential for multi-key rotation (skip dead keys instantly)
+- Semantic caching with 0.92 threshold catches rephrased queries without false positives
+- AI SDK v7 stream protocol requires text-start → text-delta → text-end sequence
+- Groq free tier has both TPD (200K/day) and TPM (8K tokens/request) limits
+- All keys from same Groq org share the same TPD quota — need separate accounts
+
+**Deliverables:**
+- [x] Circuit breaker for Groq keys (Redis-backed, 5min cooldown)
+- [x] Knowledge search cache (24h TTL, skips embedding + pgvector)
+- [x] Response cache — exact match (1h TTL)
+- [x] Semantic cache — similar queries via cosine similarity (2h TTL, threshold 0.92)
+- [x] Real-time streaming restored (no more buffer delay)
+- [x] Multi-key Groq rotation with GROQ_API_KEYS env var
+- [x] Profile icon header (replaces email text, fixes mobile overflow)
+- [x] Sidebar 3-dot menu with rename + delete
+- [x] Conversation rename (inline edit + PATCH endpoint)
+- [x] Scroll progress indicator (center-right track)
+- [x] Scroll-to-bottom button (appears on scroll, hidden when idle)
+- [x] Mobile sticky input (h-dvh instead of h-screen)
+- [x] Table overflow fix (horizontal scroll)
+- [x] Password strength validation (real-time, 8+ chars, upper/lower/special)
+- [x] Landing page auth-aware (signed in vs guest)
+- [x] Clear chat on sign out (no data leakage)
+- [x] Conversation isolation (user_id only for authenticated, guest_session_id only for guests)
+- [x] AI safety rules in system prompt (off-topic redirect, crisis resources, no hate/violence)
+- [x] Typo-tolerant query interpretation in system prompt
+- [x] Guest rate limit message simplified
+- [x] Error messages distinguish Groq 429 from user rate limit
+
+**Exit Criteria:** App is reliable under real usage, caching reduces Groq calls, UX is polished on mobile and desktop. ✓ CONFIRMED
+
+---
+
 ## Phase 5: Evaluation & Observability
 
-**Goal:** Trace every request. Score agent quality with LLM-as-judge.
+**Goal:** Trace every request. Score agent quality with LLM-as-judge. Add episodic memory.
 
 **Duration:** 2-3 sessions
 
@@ -194,22 +236,28 @@
 - [ ] Trace builder (records steps, timing, tool calls)
 - [ ] Trace storage (async, after response)
 - [ ] 50-case eval dataset
-- [ ] Scoring criteria
+- [ ] Scoring criteria (composite: relevance + factuality + tool appropriateness)
 - [ ] LLM-as-judge implementation
 - [ ] Eval runner (process full dataset)
 - [ ] Experiment comparison logic
+- [ ] Episodic memory (agent references past conversations across sessions)
+- [ ] Background memory extraction (auto-detect preferences without "remember")
+- [ ] Automated prompt experimentation (try variants, keep winners via frozen evaluator)
 
 **Tasks:**
 1. Build trace.ts (start trace, add steps, save)
 2. Integrate tracing into /api/chat
 3. Write 50 eval test cases (dataset.json)
-4. Write scoring criteria (criteria.json)
+4. Write scoring criteria (criteria.json) — composite metric: 0.4 relevance + 0.3 factuality + 0.3 tool_usage
 5. Build judge.ts (Gemini scores response against criteria)
 6. Build runner.ts (run dataset, store results)
 7. Build experiment comparison (two runs, show deltas)
-8. Test: send messages, verify traces exist. Run eval, see scores.
+8. Add episodic memory: store conversation summaries as retrievable episodes
+9. Add background extraction: after conversation, auto-detect implicit preferences
+10. Add prompt experimentation: swap v2→v3 system prompt, run eval, keep winner
+11. Test: send messages, verify traces exist. Run eval, see scores.
 
-**Exit Criteria:** Every request has a trace. Eval dataset produces meaningful scores.
+**Exit Criteria:** Every request has a trace. Eval dataset produces meaningful scores. Agent learns from past sessions.
 
 ---
 
@@ -242,7 +290,7 @@
 
 ## Phase 7: Security & Polish
 
-**Goal:** Harden security, polish UI, add landing page.
+**Goal:** Harden security, polish UI, add remaining features from blog research.
 
 **Duration:** 1-2 sessions
 
@@ -251,25 +299,26 @@
 - [ ] Input sanitization
 - [ ] CORS configuration
 - [ ] robots.txt + sitemap.xml
-- [ ] Landing page (hero, features, CTA)
-- [ ] Mobile responsive chat
-- [ ] Loading states, error toasts
+- [ ] Mobile responsive chat (final pass)
 - [ ] User feedback (thumbs up/down)
 - [ ] Privacy policy + terms pages
 - [ ] OG image, meta tags, favicon
+- [ ] Prospective memory (reminders — "remind me to check this next week")
+- [ ] Interleaved testing for retrieval quality (compare knowledge search strategies)
 
 **Tasks:**
 1. Add prompt injection detection
 2. Add input sanitization (strip control chars)
 3. Configure CORS in next.config.js
-4. Build landing page
-5. Polish chat UI (mobile, loading, errors)
-6. Add feedback buttons on messages
-7. Add privacy/terms pages
-8. Add SEO metadata
-9. Test: injection attacks fail. UI works on mobile. Feedback stores.
+4. Add feedback buttons on messages
+5. Add privacy/terms pages
+6. Add SEO metadata + OG image + favicon
+7. Add robots.txt + sitemap.xml
+8. Build prospective memory (scheduler-based future tasks)
+9. Build interleaved retrieval testing (A/B on knowledge search)
+10. Test: injection attacks fail. UI works on mobile. Feedback stores.
 
-**Exit Criteria:** Security tests pass. UI polished on mobile. Landing page exists.
+**Exit Criteria:** Security tests pass. UI polished on mobile. Privacy policy exists. Advanced features complete.
 
 ---
 

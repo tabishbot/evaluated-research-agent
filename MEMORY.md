@@ -12,7 +12,7 @@
 
 ## Current Status
 
-- **Current Phase:** Phase 4 (COMPLETE) → Phase 5 next
+- **Current Phase:** Phase 4.5 (COMPLETE) → Phase 5 next
 - **Current Task:** Evaluation & observability
 - **Blockers:** None
 - **Last Deploy:** Aug 27, 2026 (Vercel, auto-deploy from main)
@@ -42,6 +42,11 @@
 | Aug 27 | AI SDK (final) | Vercel AI SDK ai@7.0.79 | Required for Gemini thought signatures + tool calling |
 | Aug 27 | Embedding model | gemini-embedding-001 (768d) | Only available model on API key |
 | Aug 27 | Knowledge base | 30 curated AI/ML docs in pgvector | Covers all major topics |
+| Aug 27 | Circuit breaker | Upstash Redis, 5min cooldown | Skip exhausted Groq keys instantly |
+| Aug 27 | Semantic cache | Cosine similarity 0.92 threshold, 50 entries | Catches rephrased queries |
+| Aug 27 | Response cache | Exact match 1h TTL, semantic 2h TTL | Eliminates repeated Groq calls |
+| Aug 27 | Streaming | Real-time pipe (not buffer-flush) | Buffer killed perceived speed |
+| Aug 27 | Profile icon | First-letter avatar instead of email text | Fixes mobile header overflow |
 
 ## Architecture Decisions
 
@@ -112,6 +117,14 @@
 23. System prompt injects today's date dynamically via `{{TODAY}}` placeholder
 24. maxOutputTokens set to 2048 to conserve daily token budget
 25. Google Cloud free trial expires Nov 17, 2026
+26. Circuit breaker key prefix: `cb:groq:` in Redis, 5min TTL
+27. Semantic cache stored in Redis list `cache:sem:entries`, max 50 entries, 2h TTL
+28. Knowledge cache prefix: `cache:kb:`, response cache prefix: `cache:resp:`
+29. AI SDK v7 stream protocol: must send text-start → text-delta → text-end (in that order)
+30. Groq has BOTH TPD (200K/day per org) and TPM (8K tokens per request) limits
+31. All Groq keys from same org share quota — need separate accounts for real rotation
+32. h-dvh (not h-screen) for mobile viewport — accounts for browser chrome
+33. Sidebar uses PATCH /api/conversations for rename
 
 ## Session Log
 
