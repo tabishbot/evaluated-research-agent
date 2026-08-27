@@ -4,14 +4,20 @@ import { listConversations, createConversation, deleteConversation, updateConver
 
 /**
  * GET /api/conversations — List user's conversations
+ * Returns empty for guests (guests don't have persistent conversations)
  */
 export async function GET() {
   try {
     const authContext = await getAuthContext();
 
+    // Guests don't get persistent conversations
+    if (!authContext.isAuthenticated) {
+      return NextResponse.json({ conversations: [] });
+    }
+
     const conversations = await listConversations({
       userId: authContext.userId,
-      guestSessionId: authContext.userId ? null : authContext.guestSessionId,
+      guestSessionId: null,
       limit: 50,
     });
 
@@ -27,15 +33,21 @@ export async function GET() {
 
 /**
  * POST /api/conversations — Create a new conversation
+ * Only for authenticated users.
  */
 export async function POST(req: Request) {
   try {
     const authContext = await getAuthContext();
+
+    if (!authContext.isAuthenticated) {
+      return NextResponse.json({ error: 'Sign in to save conversations' }, { status: 401 });
+    }
+
     const body = await req.json().catch(() => ({}));
 
     const conversation = await createConversation({
       userId: authContext.userId,
-      guestSessionId: authContext.guestSessionId,
+      guestSessionId: null,
       title: body.title || 'New Chat',
     });
 
@@ -63,6 +75,11 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   try {
     const authContext = await getAuthContext();
+
+    if (!authContext.isAuthenticated) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const body = await req.json();
     const { id } = body;
 
@@ -76,7 +93,7 @@ export async function DELETE(req: Request) {
     const deleted = await deleteConversation({
       id,
       userId: authContext.userId,
-      guestSessionId: authContext.userId ? null : authContext.guestSessionId,
+      guestSessionId: null,
     });
 
     if (!deleted) {
@@ -103,6 +120,11 @@ export async function DELETE(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const authContext = await getAuthContext();
+
+    if (!authContext.isAuthenticated) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const body = await req.json();
     const { id, title } = body;
 
@@ -116,7 +138,7 @@ export async function PATCH(req: Request) {
     // Verify ownership by checking the conversation exists for this user
     const conversations = await listConversations({
       userId: authContext.userId,
-      guestSessionId: authContext.userId ? null : authContext.guestSessionId,
+      guestSessionId: null,
       limit: 100,
     });
 

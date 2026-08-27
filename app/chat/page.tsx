@@ -56,14 +56,6 @@ export default function ChatPage() {
 
   const isLoading = status === 'submitted' || status === 'streaming';
 
-  // Check auth state
-  useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      setUser(data.user ? { email: data.user.email || undefined } : null);
-    });
-  }, []);
-
   async function handleSignOut() {
     const supabase = createClient();
     await supabase.auth.signOut();
@@ -146,6 +138,42 @@ export default function ChatPage() {
       setLoadingConversation(false);
     }
   }, [setMessages]);
+
+  // Check auth state + attempt guest message migration on first sign-in
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => {
+      setUser(data.user ? { email: data.user.email || undefined } : null);
+
+      // If user just signed in, try to migrate guest messages from sessionStorage
+      if (data.user) {
+        const savedMessages = sessionStorage.getItem('guest_messages');
+        if (savedMessages) {
+          sessionStorage.removeItem('guest_messages');
+          try {
+            const msgs = JSON.parse(savedMessages);
+            if (msgs.length > 0) {
+              fetch('/api/auth/migrate-guest', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ messages: msgs }),
+              })
+                .then((res) => res.json())
+                .then((result) => {
+                  if (result.migrated && result.conversationId) {
+                    loadConversation(result.conversationId);
+                    setSidebarRefresh((n) => n + 1);
+                  }
+                })
+                .catch(() => {});
+            }
+          } catch {
+            // Invalid JSON — ignore
+          }
+        }
+      }
+    });
+  }, [loadConversation]);
 
   // Handle selecting a conversation from the sidebar
   function handleSelectConversation(id: string) {
@@ -295,6 +323,16 @@ export default function ChatPage() {
             ) : (
               <a
                 href="/login"
+                onClick={() => {
+                  // Save current guest messages so they can be migrated after sign-in
+                  if (visibleMessages.length > 0) {
+                    const msgs = visibleMessages.map((m) => ({
+                      role: m.role,
+                      content: getMessageText(m),
+                    }));
+                    sessionStorage.setItem('guest_messages', JSON.stringify(msgs));
+                  }
+                }}
                 className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
                 Sign in

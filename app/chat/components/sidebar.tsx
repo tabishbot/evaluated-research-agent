@@ -233,7 +233,7 @@ export default function Sidebar({
                           e.stopPropagation();
                           setMenuOpen(menuOpen === conv.id ? null : conv.id);
                         }}
-                        className="hidden group-hover:flex ml-2 p-1 rounded text-muted-foreground hover:text-foreground transition-colors items-center"
+                        className="flex md:hidden md:group-hover:flex ml-2 p-1 rounded text-muted-foreground hover:text-foreground transition-colors items-center"
                         title="Options"
                       >
                         <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">

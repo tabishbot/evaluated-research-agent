@@ -35,18 +35,18 @@ export async function middleware(request: NextRequest) {
   );
 
   // Refresh the auth session (important for server components)
-  await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
 
-  // Guest session management: assign a guest_session_id cookie if not logged in
-  const guestSessionCookie = request.cookies.get('guest_session_id');
-  if (!guestSessionCookie) {
+  // Guest session management: assign a NEW guest_session_id cookie on every request if not logged in
+  // This ensures guests always have a fresh session (no persistence across refreshes)
+  if (!user) {
     const guestId = uuidv4();
     response.cookies.set('guest_session_id', guestId, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 60 * 60 * 24, // 1 day
       path: '/',
+      // No maxAge = session cookie (expires when browser closes)
     });
   }
 

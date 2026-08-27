@@ -71,8 +71,9 @@ export async function POST(req: Request) {
 
     // 3.5 Check response cache — serve instantly for exact repeated queries
     // Only for first message (no existing conversation) to avoid stale multi-turn responses
+    // Only for authenticated users (guests don't persist)
     let queryEmbedding: number[] | null = null;
-    if (!incomingConversationId && messages.length === 1 && lastContent) {
+    if (authContext.isAuthenticated && !incomingConversationId && messages.length === 1 && lastContent) {
       const cacheStep = trace.startStep('cache_check', 'response_cache');
 
       // Try exact match first (cheapest)
@@ -84,7 +85,7 @@ export async function POST(req: Request) {
         // Create conversation + save messages so it appears in sidebar
         const conversation = await createConversation({
           userId: authContext.userId,
-          guestSessionId: authContext.userId ? null : authContext.guestSessionId,
+          guestSessionId: null,
           title: generateTitle(lastContent),
         });
         const cacheConvId = conversation?.id || null;
@@ -117,7 +118,7 @@ export async function POST(req: Request) {
           // Create conversation + save messages so it appears in sidebar
           const conversation = await createConversation({
             userId: authContext.userId,
-            guestSessionId: authContext.userId ? null : authContext.guestSessionId,
+            guestSessionId: null,
             title: generateTitle(lastContent),
           });
           const cacheConvId = conversation?.id || null;
@@ -145,30 +146,34 @@ export async function POST(req: Request) {
       trace.endStep(cacheStep, { hit: false });
     }
 
-    // 4. Conversation management — get or create
-    let conversationId = incomingConversationId || null;
+    // 4. Conversation management — get or create (authenticated users only)
+    // Guests don't get persistent conversations — their messages stay in-memory only
+    let conversationId: string | null = null;
 
-    if (conversationId) {
-      // Verify ownership
-      const existing = await getConversation({
-        id: conversationId,
-        userId: authContext.userId,
-        guestSessionId: authContext.userId ? null : authContext.guestSessionId,
-      });
-      if (!existing) {
-        conversationId = null; // Invalid — will create new
+    if (authContext.isAuthenticated) {
+      conversationId = incomingConversationId || null;
+
+      if (conversationId) {
+        // Verify ownership
+        const existing = await getConversation({
+          id: conversationId,
+          userId: authContext.userId,
+          guestSessionId: null,
+        });
+        if (!existing) {
+          conversationId = null; // Invalid — will create new
+        }
       }
-    }
 
-    if (!conversationId) {
-      // Create a new conversation
-      // If authenticated, use only userId (not guestSessionId) to prevent leakage after sign out
-      const conversation = await createConversation({
-        userId: authContext.userId,
-        guestSessionId: authContext.userId ? null : authContext.guestSessionId,
-        title: generateTitle(lastContent),
-      });
-      conversationId = conversation?.id || null;
+      if (!conversationId) {
+        // Create a new conversation (authenticated user only)
+        const conversation = await createConversation({
+          userId: authContext.userId,
+          guestSessionId: null,
+          title: generateTitle(lastContent),
+        });
+        conversationId = conversation?.id || null;
+      }
     }
 
     trace.setConversationId(conversationId);
@@ -204,7 +209,7 @@ export async function POST(req: Request) {
     // 7. Build context — load stored messages OR use client messages
     const ctxStep = trace.startStep('context_build', 'load_context');
     let contextMessages;
-    if (conversationId) {
+    if (conversationId && authContext.isAuthenticated) {
       // Load persisted messages for context (last CONTEXT_WINDOW messages)
       const storedMessages = await loadRecentMessages({
         conversationId,
@@ -224,7 +229,7 @@ export async function POST(req: Request) {
         contextMessages = await convertToModelMessages(limitedMessages);
       }
     } else {
-      // No conversation — just use client messages
+      // Guest or no conversation — just use client messages (in-memory only)
       const limitedMessages = messages.slice(-CONTEXT_WINDOW);
       contextMessages = await convertToModelMessages(limitedMessages);
     }
@@ -250,13 +255,13 @@ export async function POST(req: Request) {
       }
     }
 
-    // 9. Get conversation summary (if exists)
+    // 9. Get conversation summary (if exists, authenticated only)
     let summary = '';
-    if (conversationId) {
+    if (conversationId && authContext.isAuthenticated) {
       const convo = await getConversation({
         id: conversationId,
         userId: authContext.userId,
-        guestSessionId: authContext.userId ? null : authContext.guestSessionId,
+        guestSessionId: null,
       });
       summary = convo?.summary || '';
     }
