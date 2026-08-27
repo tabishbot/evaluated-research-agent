@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth';
 import { listMemories, deleteMemory, createMemory } from '@/lib/db/memories';
+import { requireCsrf } from '@/lib/csrf';
 
 /**
  * GET /api/memories — List user's memories
@@ -32,6 +33,9 @@ export async function GET() {
  * Body: { content: string }
  */
 export async function POST(req: Request) {
+  const csrfError = requireCsrf(req);
+  if (csrfError) return csrfError;
+
   try {
     const authContext = await getAuthContext();
 
@@ -86,6 +90,9 @@ export async function POST(req: Request) {
  * Body: { id: string }
  */
 export async function DELETE(req: Request) {
+  const csrfError = requireCsrf(req);
+  if (csrfError) return csrfError;
+
   try {
     const authContext = await getAuthContext();
 

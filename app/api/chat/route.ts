@@ -3,6 +3,7 @@ import type { LanguageModel } from 'ai';
 import { getGroqFallbackModels, geminiModel } from '@/lib/ai/model';
 import { getSystemPrompt } from '@/lib/ai/prompts';
 import { getAuthContext } from '@/lib/auth';
+import { requireCsrf } from '@/lib/csrf';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { webSearchTool } from '@/lib/ai/tools/web-search';
 import { knowledgeSearchTool } from '@/lib/ai/tools/knowledge-search';
@@ -39,6 +40,10 @@ function streamError(message: string): Response {
 
 export async function POST(req: Request) {
   const trace = new Trace();
+
+  // CSRF validation
+  const csrfError = requireCsrf(req);
+  if (csrfError) return csrfError;
 
   try {
     // 1. Auth

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth';
 import { getRetrievalComparison } from '@/lib/ai/retrieval-testing';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     const authContext = await getAuthContext();

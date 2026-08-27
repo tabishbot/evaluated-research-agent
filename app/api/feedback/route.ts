@@ -2,8 +2,12 @@ import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth';
 import { createFeedback } from '@/lib/db/feedback';
 import { createServiceClient } from '@/lib/supabase/server';
+import { requireCsrf } from '@/lib/csrf';
 
 export async function POST(req: Request) {
+  const csrfError = requireCsrf(req);
+  if (csrfError) return csrfError;
+
   try {
     const authContext = await getAuthContext();
     if (!authContext.isAuthenticated || !authContext.userId) {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { secureFetch } from '@/lib/client-utils';
 
 type Conversation = {
   id: string;
@@ -76,7 +77,7 @@ export default function Sidebar({
     setMenuOpen(null);
 
     try {
-      const res = await fetch('/api/conversations', {
+      const res = await secureFetch('/api/conversations', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id }),
@@ -107,7 +108,7 @@ export default function Sidebar({
     }
 
     try {
-      const res = await fetch('/api/conversations', {
+      const res = await secureFetch('/api/conversations', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, title: newTitle }),

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth';
 import { listConversations, createConversation, deleteConversation, updateConversation } from '@/lib/db/conversations';
+import { requireCsrf } from '@/lib/csrf';
 
 /**
  * GET /api/conversations — List user's conversations
@@ -36,6 +37,9 @@ export async function GET() {
  * Only for authenticated users.
  */
 export async function POST(req: Request) {
+  const csrfError = requireCsrf(req);
+  if (csrfError) return csrfError;
+
   try {
     const authContext = await getAuthContext();
 
@@ -73,6 +77,9 @@ export async function POST(req: Request) {
  * Body: { id: string }
  */
 export async function DELETE(req: Request) {
+  const csrfError = requireCsrf(req);
+  if (csrfError) return csrfError;
+
   try {
     const authContext = await getAuthContext();
 
@@ -118,6 +125,9 @@ export async function DELETE(req: Request) {
  * Body: { id: string, title: string }
  */
 export async function PATCH(req: Request) {
+  const csrfError = requireCsrf(req);
+  if (csrfError) return csrfError;
+
   try {
     const authContext = await getAuthContext();
 

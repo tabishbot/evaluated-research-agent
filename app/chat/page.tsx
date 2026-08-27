@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Sidebar from './components/sidebar';
+import { secureFetch, getCsrfToken } from '@/lib/client-utils';
 
 export default function ChatPage() {
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -20,9 +21,11 @@ export default function ChatPage() {
   conversationIdRef.current = conversationId;
 
   // Custom transport that sends conversationId and captures it from response headers
+  // Custom transport that sends conversationId and CSRF token, captures response headers
   const transport = useMemo(() => new DefaultChatTransport({
     api: '/api/chat',
     body: () => ({ conversationId: conversationIdRef.current }),
+    headers: () => ({ 'x-csrf-token': getCsrfToken() }),
     fetch: async (url, options) => {
       const response = await fetch(url, options);
       // Capture conversation ID from response header
@@ -166,7 +169,7 @@ export default function ChatPage() {
           try {
             const msgs = JSON.parse(savedMessages);
             if (msgs.length > 0) {
-              fetch('/api/auth/migrate-guest', {
+              secureFetch('/api/auth/migrate-guest', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ messages: msgs }),
@@ -648,7 +651,7 @@ function MessageActions({ text, messageId }: { text: string; messageId: string }
 
     if (newFeedback) {
       try {
-        await fetch('/api/feedback', {
+        await secureFetch('/api/feedback', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

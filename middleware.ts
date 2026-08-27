@@ -50,6 +50,20 @@ export async function middleware(request: NextRequest) {
     });
   }
 
+  // CSRF protection: set a token cookie if not already present
+  // httpOnly: false so client JS can read it and send in X-CSRF-Token header
+  const existingCsrf = request.cookies.get('csrf_token')?.value;
+  if (!existingCsrf) {
+    const csrfToken = uuidv4();
+    response.cookies.set('csrf_token', csrfToken, {
+      httpOnly: false, // Must be readable by client JS
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict', // Strict — never sent cross-origin
+      path: '/',
+      maxAge: 60 * 60 * 24, // 24 hours
+    });
+  }
+
   return response;
 }
 

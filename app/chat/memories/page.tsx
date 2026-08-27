@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { secureFetch } from '@/lib/client-utils';
 
 type Memory = {
   id: string;
@@ -41,7 +42,7 @@ export default function MemoriesPage() {
 
     setSaving(true);
     try {
-      const res = await fetch('/api/memories', {
+      const res = await secureFetch('/api/memories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: newMemory.trim() }),
@@ -64,7 +65,7 @@ export default function MemoriesPage() {
 
   async function handleDeleteMemory(id: string) {
     try {
-      const res = await fetch('/api/memories', {
+      const res = await secureFetch('/api/memories', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id }),

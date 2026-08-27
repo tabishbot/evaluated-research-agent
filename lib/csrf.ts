@@ -1,0 +1,61 @@
+/**
+ * CSRF (Cross-Site Request Forgery) Protection
+ *
+ * Strategy: Double-submit cookie pattern.
+ * - Middleware sets a random CSRF token in a cookie (httpOnly: false so JS can read it)
+ * - Client reads the cookie and sends it in the X-CSRF-Token header
+ * - Server verifies the header matches the cookie
+ *
+ * Why this works:
+ * - An attacker on evil.com can trigger a POST to our API (via form or fetch with credentials)
+ * - But they CANNOT read our cookies (same-origin policy prevents it)
+ * - So they can't set the X-CSRF-Token header to match
+ * - Even on old browsers without SameSite=Lax, this blocks the attack
+ */
+
+import { cookies } from 'next/headers';
+
+const CSRF_COOKIE_NAME = 'csrf_token';
+
+/**
+ * Validate CSRF token from request headers against the cookie.
+ * Returns true if valid, false if the request should be rejected.
+ *
+ * Call this at the top of every POST/PUT/PATCH/DELETE route.
+ */
+export function validateCsrfToken(request: Request): boolean {
+  const cookieStore = cookies();
+  const cookieToken = cookieStore.get(CSRF_COOKIE_NAME)?.value;
+  const headerToken = request.headers.get('x-csrf-token');
+
+  // Both must exist and match
+  if (!cookieToken || !headerToken) return false;
+  if (cookieToken !== headerToken) return false;
+
+  return true;
+}
+
+/**
+ * Validate CSRF or return an error Response.
+ * Use in API routes:
+ *   const csrfError = requireCsrf(req);
+ *   if (csrfError) return csrfError;
+ */
+export function requireCsrf(request: Request): Response | null {
+  if (!validateCsrfToken(request)) {
+    return new Response(JSON.stringify({ error: 'Invalid or missing CSRF token' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  return null;
+}
+
+/**
+ * Generate a random CSRF token string.
+ */
+export function generateCsrfToken(): string {
+  const array = new Uint8Array(32);
+  crypto.getRandomValues(array);
+  return Array.from(array, (b) => b.toString(16).padStart(2, '0')).join('');
+}
