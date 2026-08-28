@@ -147,3 +147,19 @@
     text-decoration: underline;
   }
 }
+
+/*
+ * iOS Safari/Chrome zoom fix.
+ * iOS auto-zooms into any focused input/textarea/select whose font-size is
+ * under 16px (our fields use 14px / text-sm). Force >=16px on form controls on
+ * small screens so iOS no longer zooms on focus. Scoped to mobile widths so the
+ * desktop appearance is unchanged; on Android this is a harmless size bump (it
+ * never zoomed). Uses font-size only — visual sizing/padding stays the same.
+ */
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
