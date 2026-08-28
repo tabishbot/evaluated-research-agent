@@ -64,12 +64,19 @@ export default function Sidebar({
     return () => clearInterval(interval);
   }, [isOpen, fetchConversations]);
 
-  // Close menu when clicking elsewhere
+  // Close menu when clicking elsewhere or pressing Escape
   useEffect(() => {
     if (!menuOpen) return;
     function handleClick() { setMenuOpen(null); }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMenuOpen(null);
+    }
     document.addEventListener('click', handleClick);
-    return () => document.removeEventListener('click', handleClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('click', handleClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [menuOpen]);
 
   async function handleDelete(id: string) {

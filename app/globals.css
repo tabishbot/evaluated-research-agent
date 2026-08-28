@@ -115,6 +115,27 @@
   }
 }
 
+/* Skip-to-content link: visually hidden until focused (keyboard users). */
+@layer components {
+  .skip-to-content {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 100;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .skip-to-content:focus {
+    left: 0.5rem;
+    top: 0.5rem;
+    outline: 2px solid hsl(var(--foreground));
+  }
+}
+
 /*
  * Accessibility (WCAG 1.4.1): links inside body text must be distinguishable
  * by more than color. Underline links that sit within paragraphs and list items

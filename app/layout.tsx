@@ -65,9 +65,9 @@ export const metadata: Metadata = {
   icons: {
     icon: '/favicon.ico',
     shortcut: '/favicon.ico',
-    apple: '/favicon.ico',
+    apple: '/apple-icon',
   },
-  manifest: undefined,
+  // manifest is auto-linked by Next from app/manifest.ts (served at /manifest.webmanifest)
   robots: {
     index: true,
     follow: true,
@@ -84,6 +84,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className={`${inter.className} bg-background text-foreground`}>
+        <a href="#main-content" className="skip-to-content">
+          Skip to content
+        </a>
         {children}
         <CookieNotice />
       </body>

@@ -50,6 +50,7 @@ export default function ChatPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const profileButtonRef = useRef<HTMLButtonElement>(null);
   const [input, setInput] = useState('');
   const [loadingConversation, setLoadingConversation] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
@@ -71,7 +72,7 @@ export default function ChatPage() {
     window.location.href = '/';
   }
 
-  // Close profile dropdown when clicking outside
+  // Close profile dropdown when clicking outside or pressing Escape.
   useEffect(() => {
     if (!showMenu) return;
     function handleClickOutside(e: MouseEvent) {
@@ -80,8 +81,19 @@ export default function ChatPage() {
       if (target.closest('[data-profile-menu]')) return;
       setShowMenu(false);
     }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setShowMenu(false);
+        // Return focus to the trigger so keyboard users aren't stranded.
+        profileButtonRef.current?.focus();
+      }
+    }
     document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('click', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [showMenu]);
 
   // Auto-scroll to bottom on new messages
@@ -330,6 +342,7 @@ export default function ChatPage() {
             {user ? (
               <div className="relative" data-profile-menu>
                 <button
+                  ref={profileButtonRef}
                   onClick={() => setShowMenu(!showMenu)}
                   className="w-8 h-8 rounded-full bg-primary/20 border border-primary/40 flex items-center justify-center text-primary text-xs font-medium hover:bg-primary/30 transition-colors"
                   title={user.email}
@@ -374,8 +387,21 @@ export default function ChatPage() {
           </div>
         </header>
 
+        {/* Screen-reader status announcements for the streaming response.
+            Announcing the full token stream would be too noisy, so we announce
+            concise status changes instead. */}
+        <div aria-live="polite" aria-atomic="true" className="sr-only">
+          {status === 'submitted'
+            ? 'Sending your message.'
+            : status === 'streaming'
+            ? 'The assistant is responding.'
+            : status === 'error'
+            ? 'An error occurred generating the response.'
+            : ''}
+        </div>
+
         {/* Messages */}
-        <div ref={scrollContainerRef} className="relative flex-1 overflow-y-auto px-4 py-6 scrollbar-hide">
+        <div id="main-content" role="main" ref={scrollContainerRef} className="relative flex-1 overflow-y-auto px-4 py-6 scrollbar-hide">
           {/* Scroll progress track — center-right, only visible while scrolling */}
           {isScrolling && (
             <div className="fixed right-4 top-1/2 -translate-y-1/2 h-32 w-1.5 rounded-full bg-border/30 z-30 pointer-events-none">
