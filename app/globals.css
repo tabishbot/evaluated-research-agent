@@ -76,7 +76,7 @@
   }
 
   .prose a {
-    @apply text-primary hover:underline;
+    @apply text-primary underline;
   }
 
   .prose blockquote {
@@ -112,5 +112,18 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+  }
+}
+
+/*
+ * Accessibility (WCAG 1.4.1): links inside body text must be distinguishable
+ * by more than color. Underline links that sit within paragraphs and list items
+ * so low-vision users can identify them without relying on hue. Standalone
+ * nav/button-style links (not inside <p>/<li>) are unaffected.
+ */
+@layer base {
+  p a,
+  li a {
+    text-decoration: underline;
   }
 }
