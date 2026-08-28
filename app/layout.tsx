@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: '%s | AI Research Agent',
   },
   description:
-    'An intelligent AI research assistant specialized in AI, machine learning, and technology topics. Search the web, query a curated knowledge base, and get cited answers.',
+    'An AI research assistant for AI, machine learning, and tech. Searches the web, queries a curated knowledge base, and gives cited answers.',
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_APP_URL || 'https://research-agent.tabishbot.com'
   ),

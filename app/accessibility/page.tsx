@@ -39,11 +39,16 @@ export default function AccessibilityPage() {
               <li>Automated testing (Lighthouse) reports an accessibility score of 100/100.</li>
               <li>Text and interface color contrast meets or exceeds WCAG AA, and most combinations meet the stricter AAA ratio.</li>
               <li>Interactive controls are keyboard reachable, have visible focus indicators, and icon-only buttons carry accessible labels.</li>
+              <li>A &ldquo;skip to content&rdquo; link is provided as the first focusable element on each page.</li>
+              <li>Menus and dropdowns can be dismissed with the <code className="text-primary">Escape</code> key, and focus returns to the control that opened them.</li>
+              <li>Assistant responses are announced to screen readers via a live region once each reply completes, and the chat status is announced while a reply is in progress.</li>
               <li>Animations respect the <code className="text-primary">prefers-reduced-motion</code> setting.</li>
               <li>
-                A full manual screen-reader audit has not yet been completed, so we describe the
-                project as <strong className="text-foreground">substantially conformant</strong> with
-                WCAG 2.1 AA rather than formally certified.
+                A partial manual screen-reader pass (VoiceOver) has been performed covering keyboard
+                navigation, controls, and response announcements. A full formal audit across all
+                assistive technologies has not been completed, so we describe the project as{' '}
+                <strong className="text-foreground">substantially conformant</strong> with WCAG 2.1 AA
+                rather than formally certified.
               </li>
             </ul>
           </section>
@@ -51,8 +56,8 @@ export default function AccessibilityPage() {
           <section>
             <h2 className="text-lg font-semibold text-foreground mb-3">3. Known Limitations</h2>
             <ul className="list-disc pl-5 space-y-2">
-              <li>Streaming AI responses update dynamically; announcements to screen readers during streaming have not been fully optimized.</li>
               <li>The interface is dark-theme only; a light theme is not currently offered.</li>
+              <li>Testing to date has focused on VoiceOver; other screen readers (NVDA, JAWS) have not been formally verified.</li>
             </ul>
           </section>
 
