@@ -50,7 +50,9 @@ export async function listConversations(params: {
 
   let query = supabase
     .from('conversations')
-    .select('*')
+    // Only the columns the sidebar needs — avoid pulling the large `summary`
+    // TEXT blob on every list load.
+    .select('id, user_id, guest_session_id, title, created_at, updated_at')
     .order('updated_at', { ascending: false })
     .limit(params.limit || 50);
 
@@ -68,7 +70,8 @@ export async function listConversations(params: {
     console.error('[db/conversations] List error:', error.message);
     return [];
   }
-  return data || [];
+  // `summary` is intentionally not selected here; callers that need it use getConversation().
+  return (data || []) as Conversation[];
 }
 
 /**

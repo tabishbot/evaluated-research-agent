@@ -181,12 +181,16 @@ export async function POST(req: Request) {
     // 4. Conversation management — get or create (authenticated users only)
     // Guests don't get persistent conversations — their messages stay in-memory only
     let conversationId: string | null = null;
+    // Summary preloaded from the ownership check below, so we don't re-fetch the
+    // same conversation again just to read its summary.
+    let preloadedSummary: string | null = null;
+    let summaryPreloaded = false;
 
     if (authContext.isAuthenticated) {
       conversationId = incomingConversationId || null;
 
       if (conversationId) {
-        // Verify ownership
+        // Verify ownership (also gives us the summary in the same round-trip)
         const existing = await getConversation({
           id: conversationId,
           userId: authContext.userId,
@@ -194,6 +198,9 @@ export async function POST(req: Request) {
         });
         if (!existing) {
           conversationId = null; // Invalid — will create new
+        } else {
+          preloadedSummary = existing.summary || '';
+          summaryPreloaded = true;
         }
       }
 
@@ -284,36 +291,46 @@ export async function POST(req: Request) {
       contextMessages = await convertToModelMessages(limitedMessages);
     }
 
-    // 8. Get memory context for prompt injection (authenticated users only)
+    // 8-9. Fetch the three independent context reads IN PARALLEL rather than
+    // sequentially: user memories, relevant episodic memories, and the
+    // conversation summary. Each was previously an awaited round-trip in series;
+    // running them together removes that stacked latency before the model call.
     let memories = '';
-    if (authContext.userId) {
-      memories = await getFormattedMemories(authContext.userId);
-    }
-
-    // 8.5 Retrieve relevant episodic memories (past conversation context)
     let episodes = '';
-    if (authContext.userId && lastContent) {
-      try {
-        episodes = await retrieveRelevantEpisodes({
-          userId: authContext.userId,
-          query: lastContent,
-          limit: 3,
-          threshold: 0.7,
-        });
-      } catch {
-        // Episodic retrieval failed — continue without it
-      }
-    }
-
-    // 9. Get conversation summary (if exists, authenticated only)
     let summary = '';
-    if (conversationId && authContext.isAuthenticated) {
-      const convo = await getConversation({
-        id: conversationId,
-        userId: authContext.userId,
-        guestSessionId: null,
-      });
-      summary = convo?.summary || '';
+
+    const [memoriesResult, episodesResult, summaryResult] = await Promise.allSettled([
+      // 8. Memory context for prompt injection (authenticated users only)
+      authContext.userId
+        ? getFormattedMemories(authContext.userId)
+        : Promise.resolve(''),
+      // 8.5. Relevant episodic memories (past conversation context)
+      authContext.userId && lastContent
+        ? retrieveRelevantEpisodes({
+            userId: authContext.userId,
+            query: lastContent,
+            limit: 3,
+            threshold: 0.7,
+          })
+        : Promise.resolve(''),
+      // 9. Conversation summary — reuse the row already fetched during the
+      // ownership check (section 4) instead of a second round-trip. Only fetch
+      // here if it wasn't preloaded (shouldn't normally happen).
+      summaryPreloaded
+        ? Promise.resolve({ summary: preloadedSummary })
+        : conversationId && authContext.isAuthenticated
+        ? getConversation({
+            id: conversationId,
+            userId: authContext.userId,
+            guestSessionId: null,
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (memoriesResult.status === 'fulfilled') memories = memoriesResult.value || '';
+    if (episodesResult.status === 'fulfilled') episodes = episodesResult.value || '';
+    if (summaryResult.status === 'fulfilled' && summaryResult.value) {
+      summary = (summaryResult.value as { summary?: string | null }).summary || '';
     }
 
     trace.endStep(ctxStep, {

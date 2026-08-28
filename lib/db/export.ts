@@ -1,5 +1,4 @@
 import { createServiceClient } from '@/lib/supabase/server';
-import { listConversations } from '@/lib/db/conversations';
 import { loadMessages } from '@/lib/db/messages';
 import { listMemories } from '@/lib/db/memories';
 
@@ -11,8 +10,16 @@ import { listMemories } from '@/lib/db/memories';
 export async function exportUserData(userId: string) {
   const supabase = createServiceClient();
 
-  // Conversations (raise limit high so an export is complete, not truncated)
-  const conversations = await listConversations({ userId, limit: 1000 });
+  // Conversations — full rows (incl. `summary`) so the export is complete.
+  // (listConversations() intentionally omits `summary` for the sidebar hot path,
+  // so we query directly here rather than reuse it.)
+  const { data: conversationRows } = await supabase
+    .from('conversations')
+    .select('*')
+    .eq('user_id', userId)
+    .order('updated_at', { ascending: false })
+    .limit(1000);
+  const conversations = conversationRows || [];
 
   // Messages per conversation
   const conversationsWithMessages = await Promise.all(
