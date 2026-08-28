@@ -72,6 +72,11 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  verification: {
+    other: {
+      'msvalidate.01': 'AAF1384F0D9C5FE289A5CD827AB711A7',
+    },
+  },
 };
 
 import CookieNotice from '@/app/chat/components/cookie-notice';
