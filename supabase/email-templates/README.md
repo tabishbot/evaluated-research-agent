@@ -6,15 +6,15 @@
 1. Sign up at [resend.com](https://resend.com) (free: 100 emails/day, 3,000/month)
 
 ### Verify your domain
-1. Resend Dashboard → **Domains** → **Add Domain** → enter `tabishbot.com`
-2. Resend shows DNS records (SPF, DKIM, and a MX/return-path record)
+1. Resend Dashboard → **Domains** → **Add Domain** → enter `mail.tabishbot.com` (subdomain — keeps sending reputation separate from root domain)
+2. Resend shows DNS records (DKIM TXT, 2 sending CNAMEs, optional DMARC TXT)
 3. Add these records in **BigRock DNS management** for `tabishbot.com`
-4. Back in Resend, click **Verify** (DNS can take minutes to hours)
+4. Back in Resend, click **Verify** (DNS can take minutes to hours) — DONE, verified Aug 28
 
 > Note: You do NOT need a real inbox for the sender address. Sending from
-> `support@tabishbot.com` works as long as the domain is verified in Resend.
-> Since you have a real `support@tabishbot.com` inbox in BigRock, replies will
-> actually reach you.
+> `noreply@mail.tabishbot.com` works because the subdomain is verified in Resend.
+> A Reply-To of `support@tabishbot.com` (your real BigRock inbox) can be set so
+> replies reach you.
 
 ### Get SMTP credentials
 - Host: `smtp.resend.com`
@@ -23,10 +23,10 @@
 - Password: your Resend API key (starts with `re_`)
 
 ### Configure Supabase
-1. Supabase Dashboard → **Project Settings → Authentication → SMTP Settings**
+1. Supabase Dashboard → **Authentication → Emails → SMTP Settings**
 2. Enable **Custom SMTP**
 3. Fill in:
-   - Sender email: `support@tabishbot.com`
+   - Sender email: `noreply@mail.tabishbot.com`
    - Sender name: `AI Research Agent`
    - Host: `smtp.resend.com`
    - Port: `465`
@@ -36,12 +36,18 @@
 
 ## 2. Custom email templates
 
-1. Supabase Dashboard → **Authentication → Email Templates**
+1. Supabase Dashboard → **Authentication → Emails → Templates**
 2. For each template, paste the matching HTML file:
    - **Confirm signup** → `confirm-signup.html`
    - **Reset Password** → `reset-password.html`
    - **Magic Link** → `magic-link.html`
+   - **Password changed** (Security section) → `password-changed.html`
 3. Save each one
+
+### Security notifications (toggles)
+- **Password changed** → ON (fires when a user resets their password)
+- **Email address changed** → OFF (the app has no email-change UI, so it never fires)
+- Phone / MFA notifications → OFF (those features aren't enabled)
 
 ## 3. Enable password reset
 
