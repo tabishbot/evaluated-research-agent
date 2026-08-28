@@ -15,6 +15,7 @@ export default function MemoriesPage() {
   const [newMemory, setNewMemory] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     fetchMemories();
@@ -79,6 +80,33 @@ export default function MemoriesPage() {
     }
   }
 
+  async function handleExportData() {
+    if (exporting) return;
+    setExporting(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/account/export');
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || 'Failed to export data.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `research-agent-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Failed to export data.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   function formatDate(dateStr: string): string {
     return new Date(dateStr).toLocaleDateString('en-US', {
       month: 'short',
@@ -96,8 +124,9 @@ export default function MemoriesPage() {
             href="/chat"
             className="rounded-lg p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             title="Back to chat"
+            aria-label="Back to chat"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-5 h-5" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
           </a>
@@ -173,8 +202,9 @@ export default function MemoriesPage() {
                     onClick={() => handleDeleteMemory(memory.id)}
                     className="ml-3 p-1.5 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-muted transition-colors opacity-0 group-hover:opacity-100"
                     title="Delete memory"
+                    aria-label="Delete memory"
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-4 h-4" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                     </svg>
                   </button>
@@ -182,6 +212,29 @@ export default function MemoriesPage() {
               ))}
             </div>
           )}
+
+          {/* Privacy & data */}
+          <div className="mt-10 border-t border-border pt-6">
+            <h2 className="text-sm font-semibold text-foreground mb-2">Privacy &amp; data</h2>
+            <p className="text-sm text-muted-foreground mb-4">
+              Download a copy of all your data (conversations, messages, memories, and feedback)
+              as a JSON file.
+            </p>
+            <button
+              onClick={handleExportData}
+              disabled={exporting}
+              className="rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {exporting ? 'Preparing export...' : 'Export my data'}
+            </button>
+            <p className="text-xs text-muted-foreground mt-3">
+              To request deletion of your account and data, contact{' '}
+              <a href="mailto:support@tabishbot.com" className="text-primary underline">
+                support@tabishbot.com
+              </a>
+              .
+            </p>
+          </div>
         </div>
       </div>
     </div>

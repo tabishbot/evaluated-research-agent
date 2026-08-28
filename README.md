@@ -199,6 +199,14 @@ Notes:
 
 - **PostCSS transitive advisory (`npm audit`):** `npm audit` reports high-severity PostCSS advisories (arbitrary `.map` file read via attacker-controlled `sourceMappingURL`). These come in transitively through Next 14's build toolchain, are **build-time only**, and are not reachable in the deployed runtime (no untrusted CSS is processed in production). The clean upgrade path is Next 16, which is a breaking change. Decision: treat as a known, low-risk transitive issue and revisit when upgrading Next, rather than force-upgrading now.
 
+## Dependency & License Compliance
+
+Audited with `license-checker` and `depcheck` (Aug 2026):
+
+- **Licenses:** all third-party dependencies use permissive licenses — ~153 MIT, ~13 Apache-2.0, plus a few ISC / BSD-3-Clause / 0BSD / CC-BY-4.0. No copyleft (GPL/AGPL) dependencies. The only `UNLICENSED` entry is this project itself (intentionally private).
+- **Unused dependencies:** none in `dependencies`. `depcheck` flags several `devDependencies` (autoprefixer, postcss, eslint, eslint-config-next, tsx, typescript, @types/react-dom) as "unused," but these are false positives — they are used via config files and build/lint tooling that static analysis can't trace.
+- **Version pinning:** dependencies use caret (`^`) ranges. This is an intentional choice for a solo project (easy patch/minor updates); `package-lock.json` pins exact resolved versions for reproducible installs. See the note in Deployment below.
+
 ## License
 
 Private project. Source code is not licensed for reuse.
