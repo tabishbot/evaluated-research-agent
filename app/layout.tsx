@@ -65,7 +65,7 @@ export const metadata: Metadata = {
   icons: {
     icon: '/favicon.ico',
     shortcut: '/favicon.ico',
-    apple: '/apple-icon',
+    apple: '/apple-touch-icon.png',
   },
   // manifest is auto-linked by Next from app/manifest.ts (served at /manifest.webmanifest)
   robots: {
