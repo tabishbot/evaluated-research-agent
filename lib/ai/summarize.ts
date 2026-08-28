@@ -4,8 +4,11 @@ import { updateConversation } from '@/lib/db/conversations';
 import { loadOlderMessages, countMessages } from '@/lib/db/messages';
 import type { Message } from '@/lib/db/messages';
 
-const CONTEXT_WINDOW = 20; // Keep last 20 messages in context
-const SUMMARIZE_THRESHOLD = 24; // Trigger summarization when >24 messages exist
+// Keep the last 12 messages in full context. Lowered from 20 to reduce the
+// input-token footprint per request (helps stay under Groq's 8K TPM cap);
+// older context is preserved via the rolling summary below.
+const CONTEXT_WINDOW = 12;
+const SUMMARIZE_THRESHOLD = 16; // Trigger summarization when >16 messages exist
 
 /**
  * Summarize older messages in a conversation.

@@ -421,7 +421,10 @@ export async function POST(req: Request) {
               messages: contextMessages,
               tools,
               stopWhen: isStepCount(3),
-              maxOutputTokens: 2048,
+              // Lowered from 2048: Groq reserves max output tokens against the
+              // per-minute TPM cap, so a smaller cap lets more requests fit under
+              // the 8K TPM limit. 1024 (~750 words) is ample for this app.
+              maxOutputTokens: 1024,
               temperature: 0.7,
               timeout: attemptTimeout, // #1: bounded so a fallback fits in 60s
               maxRetries: 0, // Don't retry same key — our fallback logic handles rotation
@@ -506,93 +509,100 @@ export async function POST(req: Request) {
             trace.setModel(modelName);
             trace.endStep(modelStep, { success: true });
 
-            // Cache the response for future identical queries (single-turn only)
+            // The response is already flushed to the client above. Do all the
+            // post-response work (persist assistant message, update conversation,
+            // caching, summarization, trace) WITHOUT blocking the stream from
+            // closing — a slow DB write (observed up to ~23s) must not hold the
+            // request open and eat into the function budget.
             if (convId) {
               const persistStep = trace.startStep('persistence', 'save_response');
-              try {
-                const content = await result.text;
-                if (content && content.trim()) {
-                  await saveMessage({
-                    conversationId: convId,
-                    role: 'assistant',
-                    content: content.trim(),
-                  });
-                  // Update conversation timestamp so it moves to top of sidebar
-                  await updateConversation(convId, {});
-                  // Cache response for exact query match — only for first message in conversation
-                  // (don't cache multi-turn responses that depend on prior context)
-                  if (!incomingConversationId && lastContent && content.trim()) {
-                    setCachedResponse(lastContent, content.trim());
-                    // Also store in semantic cache if we have the embedding
-                    if (queryEmbedding) {
-                      setSemanticCachedResponse(lastContent, queryEmbedding, content.trim());
+              void (async () => {
+                try {
+                  const content = await result.text;
+                  if (content && content.trim()) {
+                    await saveMessage({
+                      conversationId: convId,
+                      role: 'assistant',
+                      content: content.trim(),
+                    });
+                    // Update conversation timestamp so it moves to top of sidebar
+                    await updateConversation(convId, {});
+                    // Cache response for exact query match — only for first message in conversation
+                    // (don't cache multi-turn responses that depend on prior context)
+                    if (!incomingConversationId && lastContent && content.trim()) {
+                      setCachedResponse(lastContent, content.trim());
+                      // Also store in semantic cache if we have the embedding
+                      if (queryEmbedding) {
+                        setSemanticCachedResponse(lastContent, queryEmbedding, content.trim());
+                      }
                     }
-                  }
-                  // Summarize if needed + store episode + extract implicit memories (fire and forget)
-                  summarizeIfNeeded(convId).then((newSummary) => {
-                    if (newSummary && authContext.userId) {
-                      // Store the summary as an episodic memory
-                      storeEpisode({
-                        userId: authContext.userId,
-                        conversationId: convId,
-                        summary: newSummary,
-                      }).catch(() => {});
-                      // Extract implicit memories from the conversation
-                      extractImplicitMemories({
-                        userId: authContext.userId,
-                        conversationId: convId,
-                      }).catch(() => {});
-                    }
-                  }).catch((err) => {
-                    console.error('[api/chat] Summarization error:', err);
-                  });
+                    // Summarize if needed + store episode + extract implicit memories
+                    summarizeIfNeeded(convId).then((newSummary) => {
+                      if (newSummary && authContext.userId) {
+                        storeEpisode({
+                          userId: authContext.userId,
+                          conversationId: convId,
+                          summary: newSummary,
+                        }).catch(() => {});
+                        extractImplicitMemories({
+                          userId: authContext.userId,
+                          conversationId: convId,
+                        }).catch(() => {});
+                      }
+                    }).catch((err) => {
+                      console.error('[api/chat] Summarization error:', err);
+                    });
 
-                  // Record token usage from the result
-                  try {
-                    const usage = await result.usage;
-                    if (usage) {
-                      trace.setTokens({
-                        prompt: usage.inputTokens,
-                        completion: usage.outputTokens,
-                        total: usage.totalTokens,
-                      });
+                    // Record token usage from the result
+                    try {
+                      const usage = await result.usage;
+                      if (usage) {
+                        trace.setTokens({
+                          prompt: usage.inputTokens,
+                          completion: usage.outputTokens,
+                          total: usage.totalTokens,
+                        });
+                      }
+                    } catch {
+                      // Token usage unavailable — not critical
                     }
-                  } catch {
-                    // Token usage unavailable — not critical
-                  }
 
-                  // Record tool calls from the result
-                  try {
-                    const steps = await result.steps;
-                    if (steps) {
-                      for (const step of steps) {
-                        if (step.toolCalls && step.toolCalls.length > 0) {
-                          for (const tc of step.toolCalls) {
-                            trace.addToolUsed(tc.toolName);
+                    // Record tool calls from the result
+                    try {
+                      const steps = await result.steps;
+                      if (steps) {
+                        for (const step of steps) {
+                          if (step.toolCalls && step.toolCalls.length > 0) {
+                            for (const tc of step.toolCalls) {
+                              trace.addToolUsed(tc.toolName);
+                            }
                           }
                         }
                       }
+                    } catch {
+                      // Steps unavailable — not critical
                     }
-                  } catch {
-                    // Steps unavailable — not critical
-                  }
 
-                  trace.endStep(persistStep, { saved: true, contentLength: content.trim().length });
-                } else {
-                  trace.endStep(persistStep, { saved: false, reason: 'empty_content' });
-                  writer.write({ type: 'error', errorText: GENERIC_ERROR_MESSAGE });
+                    trace.endStep(persistStep, { saved: true, contentLength: content.trim().length });
+                  } else {
+                    trace.endStep(persistStep, { saved: false, reason: 'empty_content' });
+                  }
+                } catch (persistErr) {
+                  console.error('[api/chat] Failed to persist:', persistErr);
+                  trace.endStep(persistStep, { saved: false, reason: 'error' });
                 }
-              } catch (persistErr) {
-                console.error('[api/chat] Failed to persist:', persistErr);
-                trace.endStep(persistStep, { saved: false, reason: 'error' });
-              }
+
+                // Save trace after the background work records its steps.
+                console.log(trace.toSummary());
+                trace.save().catch(() => {});
+              })();
+            } else {
+              // No conversation to persist (guest) — just save the trace.
+              console.log(trace.toSummary());
+              trace.save().catch(() => {});
             }
 
-            // Save trace (fire and forget)
-            console.log(trace.toSummary());
-            trace.save().catch(() => {});
-
-            return; // Success
+            return; // Success — stream closes now; persistence continues in background
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);
             console.warn(`[api/chat] Key ${keyIndex + 1} failed:`, msg.slice(0, 200));
