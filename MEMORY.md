@@ -779,3 +779,13 @@ Closed the last remaining advisory (the build-time postcss chain) WITHOUT a Next
 - Note: because the override lives in package.json + regenerated lockfile, future installs keep it. If a Next upgrade ever bumps its own postcss past 8.5.26, the override can be dropped (harmless if left).
 
 **Security posture: npm audit is now fully clean (0 vulns). All runtime AND build-time advisories cleared.**
+
+### Aug 28, 2026 — Branded error boundaries (error.tsx + global-error.tsx)
+
+Post-review of privacy/terms/accessibility/404/admin-security/error-handling. Everything was complete EXCEPT there was no React error boundary — a runtime throw showed Next's default unstyled error page. Added two boundaries matching the dark theme + the existing not-found.tsx pattern:
+- **`app/error.tsx`** — route-level boundary (Client Component). Renders inside the root layout (inherits Inter font + theme classes: bg-background/text-foreground/text-primary/etc.). Logs `error` to console but shows only a generic message; `reset()` wired to a "Try again" button + "Back to home" Link.
+- **`app/global-error.tsx`** — catches errors in the ROOT LAYOUT itself. Must render its own `<html>`/`<body>` and can't rely on Tailwind/globals.css being applied, so the dark look is reproduced with **inline styles** using the exact globals.css HSL tokens (bg 240 10% 4%, fg 0 0% 95%, primary 185 80% 55%, etc.). Uses a plain `<a href="/">` (hard nav) not next/link — correct here since the router context has crashed; added a scoped `eslint-disable-next-line @next/next/no-html-link-for-pages` with justification (eslint-config-next 15 flags it otherwise).
+- Both log the error server/client-side but NEVER surface message/stack to the user (matches the sanitized-error posture in lib/errors.ts + the chat GENERIC_ERROR_MESSAGE).
+- Build + lint pass. Next accepted both as valid special files (it type-checks the `{ error, reset }` signature).
+
+**Review conclusion (nothing else needed):** privacy (11 sections + cookie table + GDPR basis), terms (12 sections + AI disclaimer + correct 60/hr limit), accessibility (honest "substantially conformant" WCAG 2.1 AA), custom 404 (noindex, branded), admin security (layout server-guard on all pages + requireAdmin/isAdmin on both /api/admin/* routes) — all complete and correct.
