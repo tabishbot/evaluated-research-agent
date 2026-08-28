@@ -5,9 +5,10 @@ import { notFound } from 'next/navigation';
 export default async function TraceDetailPage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
-  const trace = await getTraceById(params.id);
+  const { id } = await params;
+  const trace = await getTraceById(id);
 
   if (!trace) {
     notFound();

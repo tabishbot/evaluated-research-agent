@@ -1,11 +1,12 @@
 import { listTraces } from '@/lib/db/traces';
 import Link from 'next/link';
 
-export default async function TracesPage({
-  searchParams,
-}: {
-  searchParams: { search?: string; model?: string; errors?: string; page?: string };
-}) {
+export default async function TracesPage(
+  props: {
+    searchParams: Promise<{ search?: string; model?: string; errors?: string; page?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const page = parseInt(searchParams.page || '1', 10);
   const limit = 30;
   const offset = (page - 1) * limit;

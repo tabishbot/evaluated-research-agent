@@ -14,10 +14,10 @@ export type AuthContext = {
  * Works in API routes and server components.
  */
 export async function getAuthContext(request?: Request): Promise<AuthContext> {
-  const supabase = createServerSupabaseClient();
+  const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const guestSessionId = cookieStore.get('guest_session_id')?.value || null;
 
   let isAdmin = false;
@@ -45,7 +45,7 @@ export async function getAuthContext(request?: Request): Promise<AuthContext> {
   if (user) {
     identifier = `user:${user.id}`;
   } else {
-    const headersList = headers();
+    const headersList = await headers();
     const ip = headersList.get('x-forwarded-for')?.split(',')[0]?.trim()
       || headersList.get('x-real-ip')
       || 'unknown';

@@ -10,10 +10,10 @@ import { createServiceClient } from '@/lib/supabase/server';
  */
 export async function GET(
   _req: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const conversationId = params.id;
+    const conversationId = (await params).id;
 
     // Get auth context and load messages in parallel
     const [authContext, supabase] = await Promise.all([

@@ -25,8 +25,8 @@ const CSRF_COOKIE_NAME = 'csrf_token';
  * we allow the request. This is safe because CSRF attacks rely on the browser
  * automatically sending an existing cookie — if there's no cookie, there's no attack vector.
  */
-export function validateCsrfToken(request: Request): boolean {
-  const cookieStore = cookies();
+export async function validateCsrfToken(request: Request): Promise<boolean> {
+  const cookieStore = await cookies();
   const cookieToken = cookieStore.get(CSRF_COOKIE_NAME)?.value;
   const headerToken = request.headers.get('x-csrf-token');
 
@@ -48,8 +48,8 @@ export function validateCsrfToken(request: Request): boolean {
  *   const csrfError = requireCsrf(req);
  *   if (csrfError) return csrfError;
  */
-export function requireCsrf(request: Request): Response | null {
-  if (!validateCsrfToken(request)) {
+export async function requireCsrf(request: Request): Promise<Response | null> {
+  if (!(await validateCsrfToken(request))) {
     return new Response(JSON.stringify({ error: 'Invalid or missing CSRF token' }), {
       status: 403,
       headers: { 'Content-Type': 'application/json' },

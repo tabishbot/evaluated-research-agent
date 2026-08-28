@@ -7,7 +7,7 @@ import { checkWriteRateLimit } from '@/lib/rate-limit';
 import { feedbackSchema, validateRequest } from '@/lib/validation';
 
 export async function POST(req: Request) {
-  const csrfError = requireCsrf(req);
+  const csrfError = await requireCsrf(req);
   if (csrfError) return csrfError;
 
   try {

@@ -38,7 +38,7 @@ export async function GET() {
  * Only for authenticated users.
  */
 export async function POST(req: Request) {
-  const csrfError = requireCsrf(req);
+  const csrfError = await requireCsrf(req);
   if (csrfError) return csrfError;
 
   try {
@@ -83,7 +83,7 @@ export async function POST(req: Request) {
  * Body: { id: string }
  */
 export async function DELETE(req: Request) {
-  const csrfError = requireCsrf(req);
+  const csrfError = await requireCsrf(req);
   if (csrfError) return csrfError;
 
   try {
@@ -136,7 +136,7 @@ export async function DELETE(req: Request) {
  * Body: { id: string, title: string }
  */
 export async function PATCH(req: Request) {
-  const csrfError = requireCsrf(req);
+  const csrfError = await requireCsrf(req);
   if (csrfError) return csrfError;
 
   try {

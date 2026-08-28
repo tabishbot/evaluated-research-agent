@@ -33,7 +33,7 @@
 | Aug 26 | Admin dashboard | Private (admin-only) | Keep traces/evals hidden |
 | Aug 26 | Repo visibility | Private | Protect source code |
 | Aug 26 | Theme | Dark only | Matches tabishbot.com brand |
-| Aug 26 | Next.js version | 14 (not 15) | Matches existing projects |
+| Aug 26 | Next.js version | 14 (not 15) | Matches existing projects — SUPERSEDED Aug 28: upgraded to Next 15 + React 19 (see session log) |
 | Aug 26 | Tailwind version | 3.4 (not 4) | v4 breaks PostCSS setup with Next 14 |
 | Aug 26 | ESLint | v8 (not 9) | v9 conflicts with eslint-config-next@14 |
 | Aug 26 | .npmrc | legacy-peer-deps=true | Resolves peer dep conflicts |
@@ -723,3 +723,35 @@ Audited the app against a consolidated ~70-item "vibe-coded app security" checkl
 - `npm audit fix` (non-force) fixes NOTHING. Only `--force` → **`next@16.3.3` (breaking major)**, which would collide with the pinned React 18 / Tailwind 3.4 / ESLint 8 stack (the versions RULES.md locks). NOT done.
 - **Real-world exposure is LOW for this deployment:** we don't use i18n, custom servers, `beforeInteractive` scripts, or attacker-controlled rewrite destinations; PostCSS advisories are build-time only (we control our own CSS/build). Vercel patches the platform layer.
 - **Decision: ACCEPT for now + document.** Clearing the `next` advisories requires a deliberate Next 15/16 migration (breaking — touches React/Tailwind/ESLint pins) tracked as a separate future effort, NOT a quick `audit fix`.
+
+### Aug 28, 2026 — Next.js 14 → 15 + React 19 upgrade (clears framework CVEs)
+
+**Why:** the Aug 28 audit found `next@14.2.35` carried a batch of high-severity advisories (DoS, cache-poisoning, SSRF-in-rewrites/Server-Actions) with NO fix in the v14 line. Upgraded to clear them. Chose **Next 15**, not 16 (16 adds Turbopack-default / Cache Components / React Compiler — much bigger surface, no extra security benefit here).
+
+**Versions (all pins updated in package.json + lockfile):**
+- next 14.2.35 → **15.5.24**
+- react / react-dom 18 → **19.0.8**
+- @types/react → **19.2.18**, @types/react-dom → **19.2.5**
+- eslint-config-next → **15.5.24** (ESLint itself stayed v8 — still works; supersedes old note "v9 conflicts with eslint-config-next@14")
+- dompurify 3.2.7 → **3.4.14** (cleared its own moderate XSS advisory that surfaced in the re-audit)
+
+**Breaking change handled — async request APIs (the Next 15 headliner):** `cookies()`, `headers()`, `params`, `searchParams` are now async/Promise.
+- Ran official codemod `npx @next/codemod@canary next-async-request-api .` (5 files auto-converted, 0 errors). It left some `cookies() as unknown as UnsafeUnwrappedCookies` casts (its escape hatch) — I replaced those with real `await` so we don't depend on Next 15's temporary sync-access shim.
+- `lib/supabase/server.ts`: `createServerSupabaseClient()` + `createAdminClient()` are now **async** (`await cookies()`). Only caller of the former is `lib/auth.ts` (now `await`s it); `createAdminClient` had no callers.
+- `lib/csrf.ts`: `validateCsrfToken()` + `requireCsrf()` are now **async** (`await cookies()`). Propagated `await` to all 7 call sites: `app/api/chat`, `app/api/feedback`, `app/api/memories` (x2), `app/api/conversations` (x3).
+- `lib/auth.ts`: `await createServerSupabaseClient()`; `cookies()`/`headers()` awaited.
+- `app/api/auth/callback/route.ts`: `await cookies()` (codemod missed this one — done manually).
+- Async `params` (Promise): `app/admin/traces/[id]/page.tsx` and `app/api/conversations/[id]/messages/route.ts`. The `searchParams` admin pages (traces list, experiments) were auto-converted by the codemod.
+- Next 15 auto-rewrote `tsconfig.json` **target ES5 → ES2017**. This is fine and actually better — native Set/Map iteration, so the old "must use Array.from(set), ES5 target" caveat (Important Context #61) no longer applies (existing Array.from calls still work).
+
+**Verification:**
+- `npm run build` + `npm run lint` pass clean on Next 15. (`next lint` now prints a deprecation notice — it's removed in Next 16; not relevant while on 15.)
+- Runtime smoke test on the prod build (`next start`): /api/health 200; middleware sets both `csrf_token` + `guest_session_id` cookies (async cookies path works); /admin → 307 /login (full async auth chain: getAuthContext → await createServerSupabaseClient → await cookies + admin check); CSRF gate → **403** with cookie-but-no-header, **401** when header matches (passes CSRF, hits auth); chat with mismatched CSRF → **200** streamError (not a 500). The async request-path refactor is functionally correct end-to-end.
+
+**Advisory result:** was 6 high (next batch + postcss). Now the **Next framework advisories are GONE**. Remaining:
+- **postcss** (high) — still transitive under next, but **build-time only** (no runtime exposure; awaits next bumping its bundled postcss). Accept.
+- **mathjs `GHSA-29qv-4j9f-fjw5`** (high) — RUNTIME (calculator tool). Affects 13.x–15.1.1; **patched in mathjs 15.1.1+** (major bump from our 13.2.3). Real exploitability LOW (calculator receives model-generated expressions, empty scope, 500-char cap, result only stringified), but flagged as a SEPARATE follow-up major upgrade — NOT folded into this Next task.
+
+**Process:** done on branch `upgrade/next-15` off `d6c1f12`; deps-only checkpoint committed first so the codemod had a clean tree, then the code changes. AI SDK v7 (`@ai-sdk/react@4`) + `@supabase/ssr` are React-19-compatible (verified — no React-18 peer pin).
+
+**Current constraints (superseding earlier Next-14-era notes):** Next 15.x, React 19, Tailwind still 3.4, ESLint still v8 with eslint-config-next 15, tsconfig target ES2017, `.npmrc legacy-peer-deps=true` still required.
