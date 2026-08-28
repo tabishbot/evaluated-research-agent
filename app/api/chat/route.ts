@@ -23,6 +23,20 @@ import { detectReminder, createReminder, formatAndDismissReminders } from '@/lib
 
 export const maxDuration = 60;
 
+// Timing budget to avoid Vercel's 60s FUNCTION_INVOCATION_TIMEOUT.
+// Each model attempt is capped well under half the function limit so that at
+// least one fallback attempt can complete. We also track total elapsed time and
+// stop starting new attempts once too little budget remains, returning a clean
+// message instead of letting the platform hard-kill the request with a 504.
+const PER_ATTEMPT_TIMEOUT_MS = 20_000; // #1: was 45s — now leaves room for a fallback
+const OVERALL_BUDGET_MS = 52_000; // #2: bail before the hard 60s ceiling (leaves headroom for cleanup)
+const MIN_TIME_FOR_ATTEMPT_MS = 12_000; // don't start a new attempt without at least this much budget left
+
+// Single generic, non-technical message shown to users for any failure. It must
+// not reveal provider names, rate limits, timeouts, or any internal detail.
+const GENERIC_ERROR_MESSAGE =
+  'Sorry, I could not generate a response right now. Please try again in a moment.';
+
 const tools = {
   web_search: webSearchTool,
   knowledge_search: knowledgeSearchTool,
@@ -356,12 +370,32 @@ export async function POST(req: Request) {
 
     const stream = createUIMessageStream({
       execute: async ({ writer }) => {
-        let lastError: string = 'Something went wrong. Please try again.';
+        // Internal reason for logs/trace only — NEVER sent to the user.
+        let lastErrorReason = 'no_attempt_succeeded';
+        const attemptsStart = Date.now();
 
         for (let idx = 0; idx < modelsToTry.length; idx++) {
+          // #2: overall time-budget guard. If we don't have enough of the
+          // function budget left to safely run another attempt, stop now and
+          // return a clean message rather than risking a platform 504.
+          const elapsed = Date.now() - attemptsStart;
+          if (elapsed > OVERALL_BUDGET_MS || (OVERALL_BUDGET_MS - elapsed) < MIN_TIME_FOR_ATTEMPT_MS) {
+            lastErrorReason = `budget_exhausted_after_${elapsed}ms`;
+            console.warn(`[api/chat] Stopping attempts — time budget low (elapsed ${elapsed}ms).`);
+            break;
+          }
+
           const { model, keyIndex } = modelsToTry[idx];
           const modelName = keyIndex >= 0 ? `groq_key_${keyIndex + 1}` : 'gemini';
           const modelStep = trace.startStep('model_attempt', modelName);
+
+          // Cap this attempt to whichever is smaller: the per-attempt timeout or
+          // the remaining overall budget.
+          const remainingBudget = OVERALL_BUDGET_MS - (Date.now() - attemptsStart);
+          const attemptTimeout = Math.max(
+            MIN_TIME_FOR_ATTEMPT_MS,
+            Math.min(PER_ATTEMPT_TIMEOUT_MS, remainingBudget)
+          );
 
           try {
             const result = streamText({
@@ -372,7 +406,7 @@ export async function POST(req: Request) {
               stopWhen: isStepCount(3),
               maxOutputTokens: 2048,
               temperature: 0.7,
-              timeout: 45000,
+              timeout: attemptTimeout, // #1: bounded so a fallback fits in 60s
               maxRetries: 0, // Don't retry same key — our fallback logic handles rotation
             });
 
@@ -430,15 +464,16 @@ export async function POST(req: Request) {
                 markKeyFailed(keyIndex);
               }
               trace.endStep(modelStep, { success: false, reason: streamError.slice(0, 200) });
-              lastError = streamError.includes('429') || streamError.toLowerCase().includes('rate limit')
-                ? 'All AI models are currently at capacity. Please wait 30 seconds and try again.'
-                : 'Something went wrong. Please try again in a few seconds.';
+              // Keep the detailed reason for logs/trace only; the user sees a
+              // single generic message regardless of the underlying cause.
+              lastErrorReason = streamError.slice(0, 200);
               continue; // Try next key
             }
 
             // If we got no chunks, try next key
             if (bufferedChunks.length === 0) {
               trace.endStep(modelStep, { success: false, reason: 'empty_stream' });
+              lastErrorReason = 'empty_stream';
               continue;
             }
 
@@ -528,7 +563,7 @@ export async function POST(req: Request) {
                   trace.endStep(persistStep, { saved: true, contentLength: content.trim().length });
                 } else {
                   trace.endStep(persistStep, { saved: false, reason: 'empty_content' });
-                  writer.write({ type: 'error', errorText: 'No response was generated. Please try again.' });
+                  writer.write({ type: 'error', errorText: GENERIC_ERROR_MESSAGE });
                 }
               } catch (persistErr) {
                 console.error('[api/chat] Failed to persist:', persistErr);
@@ -547,27 +582,26 @@ export async function POST(req: Request) {
 
             trace.endStep(modelStep, { success: false, reason: msg.slice(0, 200) });
 
+            // Mark the key failed for rate-limit-type errors so the circuit
+            // breaker skips it next time. The user-facing message stays generic.
             if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('rate_limit') || msg.toLowerCase().includes('rate limit')) {
               if (keyIndex >= 0) markKeyFailed(keyIndex);
-              lastError = 'All AI models are currently at capacity. Please wait 30 seconds and try again.';
-            } else if (msg.includes('timeout') || msg.includes('AbortError')) {
-              lastError = 'The response took too long. Please try again.';
-            } else {
-              lastError = 'Something went wrong. Please try again in a few seconds.';
             }
+            lastErrorReason = msg.slice(0, 200);
             continue;
           }
         }
 
-        // All models failed
-        trace.setError(lastError);
-        console.error(`[api/chat] ALL MODELS FAILED. Tried ${modelsToTry.length} models. Last error: ${lastError}`);
+        // All models failed (or the time budget ran out). Log the detailed
+        // reason server-side; show the user only the generic message.
+        trace.setError(lastErrorReason);
+        console.error(`[api/chat] ALL MODELS FAILED. Tried up to ${modelsToTry.length} models. Reason: ${lastErrorReason}`);
         console.log(trace.toSummary());
         trace.save().catch(() => {});
-        writer.write({ type: 'error', errorText: lastError });
+        writer.write({ type: 'error', errorText: GENERIC_ERROR_MESSAGE });
       },
       onError: () => {
-        return 'Something went wrong. Please try again.';
+        return GENERIC_ERROR_MESSAGE;
       },
     });
 
@@ -582,6 +616,6 @@ export async function POST(req: Request) {
     console.error('[api/chat] Unhandled error:', error);
     trace.setError(error instanceof Error ? error.message : 'unhandled_error');
     trace.save().catch(() => {});
-    return streamError('Something went wrong. Please try again.');
+    return streamError(GENERIC_ERROR_MESSAGE);
   }
 }

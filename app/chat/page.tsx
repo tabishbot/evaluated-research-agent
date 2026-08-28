@@ -503,9 +503,7 @@ export default function ChatPage() {
               <div className="flex justify-start">
                 <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-red-500/10 border border-red-500/30">
                   <p className="text-sm text-red-400">
-                    {error.message?.includes('reached the rate limit') || error.message?.includes('reached the hourly limit') || error.message?.includes('reached the daily guest limit')
-                      ? error.message
-                      : error.message || 'Something went wrong. Please try again.'}
+                    {error.message || 'Sorry, something went wrong. Please try again.'}
                   </p>
                 </div>
               </div>
