@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
@@ -111,7 +112,7 @@ export default function TermsPage() {
               The Service uses essential cookies for authentication and security. By using the Service, you
               acknowledge that these cookies are necessary for it to function. No tracking or advertising cookies
               are used. See our{' '}
-              <a href="/privacy#cookies" className="text-primary hover:underline">Privacy Policy</a>{' '}
+              <Link href="/privacy#cookies" className="text-primary hover:underline">Privacy Policy</Link>{' '}
               for full details.
             </p>
           </section>
@@ -136,7 +137,7 @@ export default function TermsPage() {
         </div>
 
         <div className="mt-12 pt-6 border-t border-border">
-          <a href="/" className="text-sm text-primary hover:underline">&larr; Back to home</a>
+          <Link href="/" className="text-sm text-primary hover:underline">&larr; Back to home</Link>
         </div>
       </div>
     </div>

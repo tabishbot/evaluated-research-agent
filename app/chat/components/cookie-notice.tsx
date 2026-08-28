@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 
 /**
  * Non-intrusive cookie notice banner.
@@ -29,7 +30,7 @@ export default function CookieNotice() {
       <div className="mx-auto max-w-4xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground leading-relaxed">
           This site uses essential cookies for authentication and security. No tracking or advertising cookies are used.{' '}
-          <a href="/privacy#cookies" className="text-primary underline">Learn more</a>
+          <Link href="/privacy#cookies" className="text-primary underline">Learn more</Link>
         </p>
         <button
           onClick={handleDismiss}

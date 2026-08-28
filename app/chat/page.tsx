@@ -3,6 +3,7 @@
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
 import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -337,7 +338,7 @@ export default function ChatPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
-            <a href="/" className="text-lg font-semibold text-primary hover:opacity-80 transition-opacity">AI Research Agent</a>
+            <Link href="/" className="text-lg font-semibold text-primary hover:opacity-80 transition-opacity">AI Research Agent</Link>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             {/* New chat button — icon-only on mobile */}

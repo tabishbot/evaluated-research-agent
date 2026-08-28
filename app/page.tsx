@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, Suspense } from 'react';
+import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useSearchParams, useRouter } from 'next/navigation';
 
@@ -104,9 +105,9 @@ function HomeContent() {
 
       {/* Footer */}
       <footer className="fixed bottom-4 sm:bottom-6 text-xs text-muted-foreground flex gap-4">
-        <a href="/privacy" className="hover:text-foreground transition-colors">Privacy</a>
-        <a href="/terms" className="hover:text-foreground transition-colors">Terms</a>
-        <a href="/accessibility" className="hover:text-foreground transition-colors">Accessibility</a>
+        <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
+        <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
+        <Link href="/accessibility" className="hover:text-foreground transition-colors">Accessibility</Link>
         <span>Built by <a href="https://tabishbot.com" className="text-primary hover:underline">tabishbot</a></span>
       </footer>
     </main>

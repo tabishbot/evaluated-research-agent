@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'Accessibility Statement',
@@ -76,7 +77,7 @@ export default function AccessibilityPage() {
         </div>
 
         <div className="mt-12 pt-6 border-t border-border">
-          <a href="/" className="text-sm text-primary underline">&larr; Back to home</a>
+          <Link href="/" className="text-sm text-primary underline">&larr; Back to home</Link>
         </div>
       </div>
     </div>

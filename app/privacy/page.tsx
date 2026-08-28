@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
@@ -155,7 +156,7 @@ export default function PrivacyPage() {
         </div>
 
         <div className="mt-12 pt-6 border-t border-border">
-          <a href="/" className="text-sm text-primary hover:underline">&larr; Back to home</a>
+          <Link href="/" className="text-sm text-primary hover:underline">&larr; Back to home</Link>
         </div>
       </div>
     </div>
