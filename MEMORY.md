@@ -70,6 +70,13 @@
 | Aug 28 | Feedback | Thumbs up (5) / down (1) in existing feedback table | Simple binary signal, upsert per user per message |
 | Aug 28 | Prospective memory | Store reminders with due_at, check on new conversation | Serverless — no cron needed |
 | Aug 28 | Retrieval A/B | Variant A (strict) vs B (broad + rerank) 50/50 | Measure which strategy surfaces better docs |
+| Aug 28 | Email provider | Resend SMTP via mail.tabishbot.com subdomain | Supabase free tier email unreliable (4/hr, spam) |
+| Aug 28 | Sender address | noreply@mail.tabishbot.com | Subdomain keeps sending reputation separate from root |
+| Aug 28 | Email reply-to | support@tabishbot.com (real BigRock inbox) | Replies reach a monitored inbox |
+| Aug 28 | Password reset | Custom /forgot-password + /reset-password pages | Was missing entirely |
+| Aug 28 | User enumeration | Always show "sent if account exists" | Prevents discovering registered emails |
+| Aug 28 | IP forwarding | OFF in Supabase | Clients connect direct; ON would allow IP spoofing |
+| Aug 28 | Login rate limit | Supabase default (30/5min per IP) | Prevents brute-force; strong password policy backs it |
 
 ## Architecture Decisions
 
@@ -112,7 +119,9 @@
 - [x] ~~Add robots.txt + favicon.ico~~ (Phase 7)
 - [x] ~~Message persistence to Supabase (Phase 4)~~
 - [x] ~~Conversation sidebar (Phase 4)~~
-- [ ] Run 3 new migrations in Supabase SQL Editor (feedback-unique, prospective-memory, retrieval-testing)
+- [x] ~~Run 3 new migrations in Supabase SQL Editor (feedback-unique, prospective-memory, retrieval-testing)~~ (done Aug 28)
+- [x] ~~Set up Resend email + custom SMTP + templates~~ (done Aug 28)
+- [x] ~~Build password reset flow~~ (done Aug 28)
 
 ## Important Context for Future Sessions
 
@@ -178,6 +187,20 @@
 60. Retrieval tests logged to retrieval_tests table, viewable at GET /api/admin/retrieval
 61. Set iteration in TypeScript: must use Array.from(set) — ES5 target doesn't support for-of on Sets
 62. Safe-area insets: env(safe-area-inset-*) in globals.css + viewport-fit=cover meta tag
+63. Email: Resend SMTP configured in Supabase (Authentication → Emails → SMTP Settings)
+64. Resend domain: mail.tabishbot.com verified (DKIM + 2 CNAME + DMARC in BigRock DNS), Tokyo region
+65. Supabase SMTP: host smtp.resend.com, port 465, user 'resend', password = Resend API key (re_...)
+66. Sender: noreply@mail.tabishbot.com, name "AI Research Agent"
+67. Custom email templates in supabase/email-templates/: confirm-signup, reset-password, magic-link, password-changed (all pasted into Supabase dashboard)
+68. Password reset flow: /forgot-password (request) → email link → /api/auth/callback?next=/reset-password → /reset-password (set new pw)
+69. reset-password page waits for PASSWORD_RECOVERY auth event before enabling the form
+70. Security notifications ON: "Password changed". OFF: "Email address changed" (no UI to change email)
+71. Login brute-force protection: Supabase rate limit 30 sign-ins/5min per IP (Authentication → Rate Limits)
+72. Supabase IP forwarding: OFF (clients connect direct with anon key; ON would allow IP spoofing)
+73. Password reset uses "sent if account exists" messaging — no user enumeration leak
+74. viewport moved to Next.js viewport export (userScalable, maxScale 5) — replaced manual meta tag
+75. Landing page checks auth BEFORE showing error param (prevents false "session expired" on OAuth success)
+76. Google OAuth on mobile can switch browser to desktop mode (cross-domain redirect via supabase.co) — only fully fixable with paid custom auth domain
 
 ## Session Log
 
@@ -517,3 +540,46 @@
 - Mobile responsive polish (safe-area, icons, touch targets) ✓
 - Prospective memory (reminders with time parsing) ✓
 - Interleaved retrieval testing (A/B on knowledge search) ✓
+
+### Aug 28, 2026 — Email Infrastructure + Auth Hardening (post Phase 7)
+
+**Completed:**
+- Built password reset flow: app/forgot-password/page.tsx + app/reset-password/page.tsx + "Forgot password?" link on login
+- Reset flow routes through /api/auth/callback?next=/reset-password; reset page waits for PASSWORD_RECOVERY event
+- Created 4 branded HTML email templates (dark theme, cyan accent) in supabase/email-templates/: confirm-signup, reset-password, magic-link, password-changed + README
+- Set up Resend for email delivery (fixes Supabase free-tier email unreliability)
+  - Added + verified mail.tabishbot.com subdomain in Resend (DKIM TXT + 2 sending CNAMEs + DMARC TXT in BigRock DNS, Tokyo region)
+  - Created Resend API key scoped to mail.tabishbot.com
+  - Configured Supabase custom SMTP: smtp.resend.com:465, user 'resend', sender noreply@mail.tabishbot.com
+  - Pasted all 4 custom templates into Supabase dashboard
+- Enabled "Password changed" security notification; turned OFF "Email address changed" (no UI to change email)
+- Privacy policy: added Resend as transactional email processor
+- Fixed false "session expired" error: landing page now checks auth BEFORE reacting to error params
+- Fixed CSRF blocking guests on first request (allow when no cookie exists yet)
+- Moved viewport to Next.js viewport export (fixes prerender + mobile rendering)
+- Clearer error copy for invalid/expired auth links
+
+**Security review (all confirmed safe, no changes needed):**
+- Login brute-force: Supabase rate-limits 30 sign-ins/5min per IP + strong password policy → impractical
+- Password reset "sent if account exists" messaging → no user enumeration
+- Invalid reset links correctly rejected (auth_callback_failed)
+- "New password can't match old" message → not exploitable (attacker already has valid recovery session to see it)
+- Supabase IP forwarding left OFF → clients connect direct, ON would allow IP spoofing to bypass rate limits
+
+**Commits this session:** email templates + reset flow (1978dd4), password-changed template + README (4a98462), clearer error copy (b991b73), plus earlier same-session fixes (cookie notice, OAuth error, mobile viewport, CSRF guest fix)
+
+**User confirmed:** Full flow tested in production (signup → confirm → forgot password → reset) works with new templates. "Email address changed" notification turned off.
+
+**Dashboard config completed by user (not in code):**
+- Resend domain verified + API key created
+- Supabase custom SMTP configured
+- 4 email templates pasted into Supabase
+- Supabase redirect URLs set (callback + /** wildcard)
+
+### NEXT SESSION: Phase 8 — Deployment & Portfolio
+Start with: "read MEMORY.md and start Phase 8"
+- Verify all features work in production
+- Run eval dataset in production
+- Update tabishbot.com Featured section with project card
+- Add redirect from tabishbot.com/research-agent
+- Final README and docs
