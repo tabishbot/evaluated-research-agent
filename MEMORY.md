@@ -700,3 +700,26 @@ Extensive hardening pass after Phase 8. All committed + pushed to main. Commits 
 - Fix: added `getEvalModels()` (plural, returns all Gemini models) to `lib/ai/model.ts`. `lib/eval/judge.ts` now loops through every Gemini key with `maxRetries: 0` (our loop handles fallback), falling through to the next key on quota/429/rate-limit errors; returns the 0-score sentinel only if ALL keys fail.
 - Verified: a 3-case run that previously scored 0/0/0 (quota) now scores 5/5/5, 0 failures — the judge rolls past the exhausted primary onto the working backups.
 - Build + eval both pass.
+
+### Aug 28, 2026 — Security audit pass (checklist review) + hardening
+
+Audited the app against a consolidated ~70-item "vibe-coded app security" checklist. Vast majority already covered (RLS, CSRF, CSP, injection defense, rate limiting, open-redirect handling, sanitized errors, per-user ownership checks). Verified several items and did five small hardening changes. NONE change user-facing behavior.
+
+**Verified clean (no change needed):**
+- **Secrets in git history** — `.env`/`.env.local` NEVER committed (checked all branches); history scan for token shapes (gsk_/AIza/eyJ/sbp_/tvly-) = zero hits. Only `.env.example` tracked.
+- **SSRF** — `lib/ai/tools/web-search.ts` only calls hardcoded Tavily + Google CSE endpoints; user query goes in body/params, never as a URL to fetch; result URLs returned as text, NEVER fetched. 10s timeouts on both. No SSRF surface.
+- **Browser storage** — only `localStorage['cookie_notice_dismissed']` (UI flag) and `sessionStorage['guest_messages']` (guest chat text, removed immediately after sign-in migration). No tokens/PII/secrets. Auth tokens stay in Supabase httpOnly cookies.
+
+**Changes made this pass:**
+- **#7 Source maps** — set `productionBrowserSourceMaps: false` explicitly in `next.config.js` (was already the Next default; explicit so a future change can't silently ship readable source).
+- **#28 XSS hardening** — the Copy (clipboard text/html) and PDF (`printWindow.document.write`) paths in `app/chat/page.tsx` feed `marked()` output into HTML sinks; `marked` does NOT sanitize. Added `DOMPurify.sanitize()` on the marked output in both `handleCopy` and `markdownToHtml`. Note: this was low-risk (source is the model's own output rendered into about:blank/clipboard, self-contained, no cross-user/persistent vector) — belt-and-suspenders. Installed `dompurify@3.2.7` (pinned exact; client-only, dynamic-imported; removed the deprecated `@types/dompurify` stub since v3 ships its own types).
+- **#21 DB least-privilege** — added `supabase/migration-least-privilege-grants.sql` replacing `GRANT ALL ON <table> TO service_role` with only `SELECT, INSERT, UPDATE, DELETE` per app table. USER MUST RUN in Supabase SQL Editor. Low real risk (service-role key is server-only; if leaked, grant granularity is moot), but proper least-privilege. Revokes TRUNCATE/REFERENCES/TRIGGER the app never uses.
+- **#51 CI hardening** — pinned GitHub Actions in `.github/workflows/ci.yml` to commit SHAs (was floating `@v4` tags) with version comments. Supply-chain hardening against a compromised/moved tag.
+
+**#48 Dependency audit — IMPORTANT, corrects the earlier "1 PostCSS advisory" note:**
+- `npm audit` now reports **6 high-severity advisories**, in two chains:
+  - **`next@14.2.35`** itself (multiple DoS, cache-poisoning, SSRF-in-rewrites/Server-Actions). We're on the LATEST 14.x (`14.2.35` is newest `^14`) — there is NO fix within the v14 line.
+  - transitive **`postcss`** (build-time only): XSS-in-CSS-stringify + `sourceMappingURL` path-traversal.
+- `npm audit fix` (non-force) fixes NOTHING. Only `--force` → **`next@16.3.3` (breaking major)**, which would collide with the pinned React 18 / Tailwind 3.4 / ESLint 8 stack (the versions RULES.md locks). NOT done.
+- **Real-world exposure is LOW for this deployment:** we don't use i18n, custom servers, `beforeInteractive` scripts, or attacker-controlled rewrite destinations; PostCSS advisories are build-time only (we control our own CSS/build). Vercel patches the platform layer.
+- **Decision: ACCEPT for now + document.** Clearing the `next` advisories requires a deliberate Next 15/16 migration (breaking — touches React/Tailwind/ESLint pins) tracked as a separate future effort, NOT a quick `audit fix`.

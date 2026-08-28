@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Never emit client-side source maps in production builds. This is Next.js's
+  // default, but we set it explicitly so a future config change can't silently
+  // start shipping readable source (which would expose app internals).
+  productionBrowserSourceMaps: false,
   headers: async () => [
     {
       source: '/(.*)',

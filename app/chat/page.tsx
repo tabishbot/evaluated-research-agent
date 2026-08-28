@@ -653,7 +653,10 @@ function MessageActions({ text, messageId }: { text: string; messageId: string }
 
   async function markdownToHtml(md: string): Promise<string> {
     const { marked } = await import('marked');
-    const html = await marked(md, { gfm: true, breaks: true });
+    const DOMPurify = (await import('dompurify')).default;
+    // marked doesn't sanitize; strip any raw HTML/script the model may have
+    // emitted before it reaches a document.write / clipboard sink.
+    const html = DOMPurify.sanitize(await marked(md, { gfm: true, breaks: true }));
     return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14px; line-height: 1.7; color: #1a1a1a; max-width: 800px; margin: 0 auto; padding: 40px 20px; }
@@ -679,7 +682,10 @@ function MessageActions({ text, messageId }: { text: string; messageId: string }
   async function handleCopy() {
     try {
       const { marked } = await import('marked');
-      const html = await marked(text, { gfm: true, breaks: true });
+      const DOMPurify = (await import('dompurify')).default;
+      // Sanitize the rendered markdown before it goes onto the clipboard as
+      // text/html — marked passes raw HTML through untouched otherwise.
+      const html = DOMPurify.sanitize(await marked(text, { gfm: true, breaks: true }));
       const styledHtml = html
         .replace(/<table>/g, '<table style="border-collapse: collapse; width: 100%; margin: 12px 0;">')
         .replace(/<th>/g, '<th style="border: 1px solid #000; padding: 8px 12px; text-align: left; background: #f3f4f6; font-weight: 600;">')
