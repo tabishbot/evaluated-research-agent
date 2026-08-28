@@ -131,6 +131,23 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }
 
+  // Screen-reader announcement for the assistant's reply. We announce the full
+  // response once when it finishes streaming (announcing every streamed token
+  // would be far too noisy). Status messages cover the in-progress state.
+  const [srAnnouncement, setSrAnnouncement] = useState('');
+  const announcedMessageIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
+    if (!lastAssistant) return;
+    if (announcedMessageIdRef.current === lastAssistant.id) return;
+    const text = getMessageText(lastAssistant).trim();
+    if (!text) return;
+    announcedMessageIdRef.current = lastAssistant.id;
+    setSrAnnouncement(`Assistant response: ${text}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, messages]);
+
   // Load conversation history when switching conversations
   const loadConversation = useCallback(async (convId: string) => {
     // Immediately clear current messages and show loading
@@ -387,9 +404,9 @@ export default function ChatPage() {
           </div>
         </header>
 
-        {/* Screen-reader status announcements for the streaming response.
-            Announcing the full token stream would be too noisy, so we announce
-            concise status changes instead. */}
+        {/* Screen-reader announcements. In-progress status is announced while
+            the response streams; the full response text is announced once it
+            completes (announcing every token would be too noisy). */}
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {status === 'submitted'
             ? 'Sending your message.'
@@ -398,6 +415,9 @@ export default function ChatPage() {
             : status === 'error'
             ? 'An error occurred generating the response.'
             : ''}
+        </div>
+        <div aria-live="polite" aria-atomic="true" className="sr-only">
+          {status === 'ready' ? srAnnouncement : ''}
         </div>
 
         {/* Messages */}
