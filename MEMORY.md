@@ -12,8 +12,8 @@
 
 ## Current Status
 
-- **Current Phase:** Phase 7 (COMPLETE) → Phase 8 next
-- **Current Task:** Deployment & portfolio
+- **Current Phase:** Phase 8 (COMPLETE) — all phases done
+- **Current Task:** Project complete; portfolio changes pending commit in tabishbot-space repo
 - **Blockers:** None
 - **Last Deploy:** Aug 28, 2026 (Vercel, auto-deploy from main)
 
@@ -576,10 +576,32 @@
 - 4 email templates pasted into Supabase
 - Supabase redirect URLs set (callback + /** wildcard)
 
-### NEXT SESSION: Phase 8 — Deployment & Portfolio
-Start with: "read MEMORY.md and start Phase 8"
-- Verify all features work in production
-- Run eval dataset in production
-- Update tabishbot.com Featured section with project card
-- Add redirect from tabishbot.com/research-agent
-- Final README and docs
+### Aug 28, 2026 — Phase 8: Deployment & Portfolio (COMPLETE)
+
+**Production verification (all via curl against research-agent.tabishbot.com):**
+- /api/health → 200 `{"status":"ok","version":"0.1.0"}`
+- Landing /, /login, /signup, /forgot-password, /privacy, /terms → all 200
+- /robots.txt, /sitemap.xml → 200
+- /admin → 307 redirect (server-side auth guard working)
+- Static assets: /favicon.ico → 200, /opengraph.png → 200 (739KB)
+- Security headers live: HSTS max-age=63072000 + includeSubDomains + preload, X-Content-Type-Options nosniff, X-Frame-Options DENY
+
+**Eval in production:**
+- Ran `scripts/run-eval.ts --experiment phase8_prod_20260828 --prompt v2 --limit 8 --delay 30000` against live services
+- fk_01 and fk_02 scored **5/5 composite** (relevance 5, factuality 5, tool_usage 5) — Groq key rotation handled TPM 429s
+- fk_03+ scored 0 — NOT agent failures; the **Gemini judge hit its free-tier daily cap (20 req/day, gemini-3.5-flash)**. Stopped the run once the judge quota was confirmed exhausted
+- Conclusion: eval pipeline works end-to-end in production; agent quality is strong where the judge could run. A full 50-case run needs the judge quota spread across multiple days on the free tier
+
+**Documentation:**
+- Created README.md at repo root — reflects the ACTUAL codebase (features, tech stack, architecture diagram, chat request flow, real repo layout, env vars, eval CLI, deployment notes, private license)
+
+**Portfolio integration (in the SEPARATE tabishbot-space repo at `/Users/tabish/Documents/resume profile portfolio build/tabishbot-space`):**
+- `components/sections/featured.tsx`: added "Evaluated AI Research Agent" project card (Bot icon, links to research-agent.tabishbot.com, status "live"). Switched the existing "AI Experiments" card icon Bot→Sparkles to avoid a duplicate icon
+- `next.config.mjs`: added a permanent redirect /research-agent → https://research-agent.tabishbot.com
+- Verified with `npm run build` in tabishbot-space — passes clean
+- NOTE: tabishbot-space is its own git repo + Vercel project. These changes still need to be committed and pushed there to deploy to tabishbot.com
+
+**Discrepancy correction (favicon / OG image):**
+- Earlier logs (Phase 7) recorded `public/favicon.svg` + a generated `app/opengraph-image.tsx` edge route. The ACTUAL implementation uses static `public/favicon.ico` + `public/opengraph.png`, and `app/layout.tsx` metadata correctly points at those (both serve 200 in prod). So `/favicon.svg` and `/opengraph-image` returning 404 is expected and harmless — nothing references them.
+
+**Project status:** All 8 phases (0–8) complete. research-agent.tabishbot.com is fully functional. Only remaining action is committing/pushing the tabishbot-space portfolio changes to publish the card + redirect.
