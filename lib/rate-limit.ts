@@ -20,11 +20,11 @@ export const guestLimiter = redis
     })
   : null;
 
-// Authenticated user rate limiter: 100 messages per hour
+// Authenticated user rate limiter: 60 messages per hour
 export const userLimiter = redis
   ? new Ratelimit({
       redis,
-      limiter: Ratelimit.slidingWindow(100, '1 h'),
+      limiter: Ratelimit.slidingWindow(60, '1 h'),
       prefix: 'ratelimit:user',
     })
   : null;
@@ -39,7 +39,7 @@ export type RateLimitResult = {
 /**
  * Check rate limit based on auth context.
  * - Admin: never rate limited
- * - Authenticated user: 30 messages/hour
+ * - Authenticated user: 60 messages/hour
  * - Guest: 10 messages/day
  */
 export async function checkRateLimit(authContext: AuthContext): Promise<RateLimitResult> {
