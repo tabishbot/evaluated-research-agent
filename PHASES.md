@@ -14,6 +14,7 @@
 | 6 | Admin dashboard | COMPLETE |
 | 7 | Security & polish | COMPLETE |
 | 8 | Deployment & portfolio | COMPLETE |
+| 9 | Post-launch hardening (audit/perf/a11y/mobile) | COMPLETE |
 
 ---
 
@@ -383,3 +384,27 @@
 7. **Dashboard** (Phase 6) — visualize what eval/tracing collected
 8. **Security + Polish** (Phase 7) — harden for public use
 9. **Ship** (Phase 8) — final checks and portfolio integration
+
+## Phase 9: Post-Launch Hardening (COMPLETE)
+
+**Goal:** Address audit findings and real production issues after launch.
+
+**Completed Aug 28, 2026.** Full detail in MEMORY.md session log.
+
+**Deliverables:**
+- [x] Audit fixes: custom 404, CORS `X-CSRF-Token`, rate-limit reconciled to 60/hr
+- [x] Optional audit items: theme-color, canonical, engines, write-route rate limiting, Zod cleanup, PostCSS doc
+- [x] Rate limiter hardened (loud fail-open + try/catch on Upstash errors)
+- [x] GDPR data export endpoint + UI; accessibility statement page; license/dep compliance docs
+- [x] Chat `FUNCTION_INVOCATION_TIMEOUT` fixed (bounded per-attempt timeout + overall budget + clean generic errors)
+- [x] DB performance: composite + pgvector indexes (migration run), trimmed sidebar query, parallelized chat pre-work
+- [x] Chat latency: non-blocking persistence; per-request token trims for Groq 8K TPM
+- [x] PWA manifest removed (no install prompt); real 180×180 apple-touch-icon
+- [x] Accessibility: autocomplete on auth fields, skip-to-content link, Escape/focus on menus, ARIA live region (status), updated statement
+- [x] CI: GitHub Actions (lint + build) + ESLint config; verified green
+- [x] Bing Webmaster verification + sitemaps for all three sites; GSC coverage confirmed
+- [x] Mobile layout fix: header (logout) + input bar stay pinned; safe-area handled per-element
+
+**Known/accepted:** VoiceOver does not read full assistant responses (status/nav announced fine). Free-tier Groq 8K TPM can still 429 under bursty use — now degrades gracefully. Sentry/uptime monitoring intentionally skipped.
+
+**Exit Criteria:** Live app is fast, accessible, secure, mobile-friendly, and observable. ✓

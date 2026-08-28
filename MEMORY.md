@@ -12,10 +12,10 @@
 
 ## Current Status
 
-- **Current Phase:** Phase 8 (COMPLETE) — all phases done
-- **Current Task:** Project complete; portfolio changes pending commit in tabishbot-space repo
+- **Current Phase:** Phase 8 COMPLETE + post-launch hardening (audit fixes, perf, a11y, mobile) all done
+- **Current Task:** Project complete and hardened; live and stable
 - **Blockers:** None
-- **Last Deploy:** Aug 28, 2026 (Vercel, auto-deploy from main)
+- **Last Deploy:** Aug 28, 2026 (Vercel, auto-deploy from main) — HEAD `fd9608d`
 
 ## Key Decisions
 
@@ -605,3 +605,68 @@
 - Earlier logs (Phase 7) recorded `public/favicon.svg` + a generated `app/opengraph-image.tsx` edge route. The ACTUAL implementation uses static `public/favicon.ico` + `public/opengraph.png`, and `app/layout.tsx` metadata correctly points at those (both serve 200 in prod). So `/favicon.svg` and `/opengraph-image` returning 404 is expected and harmless — nothing references them.
 
 **Project status:** All 8 phases (0–8) complete. research-agent.tabishbot.com is fully functional. Only remaining action is committing/pushing the tabishbot-space portfolio changes to publish the card + redirect.
+
+### Aug 28, 2026 — Post-Launch Hardening (audit, performance, accessibility, mobile)
+
+Extensive hardening pass after Phase 8. All committed + pushed to main. Commits in order:
+
+**Audit fixes (required) — `6561ad5`**
+- Custom 404 page (`app/not-found.tsx`, dark theme, noindex).
+- CORS: added `X-CSRF-Token` to `Access-Control-Allow-Headers` in `next.config.js` (matches the double-submit CSRF header).
+- Reconciled auth rate limit to a single value: **60 msg/hr** across `lib/rate-limit.ts` (code + comment + JSDoc) and Terms.
+
+**Optional audit items — `04c134f`**
+- `theme-color` (#0a0a0b) in viewport; `alternates.canonical: '/'`; `engines: node >=20` in package.json.
+- Write-route rate limiting: added `writeLimiter` (120/min) + `checkWriteRateLimit` applied to `/api/feedback`, `/api/conversations` (POST/DELETE/PATCH), `/api/memories` (POST/DELETE). GET routes not limited.
+- Wired `feedbackSchema` into feedback route; removed dead `chatMessageSchema` (didn't match the AI SDK messages[] shape).
+- Documented the transitive PostCSS `npm audit` advisory (build-time only, fix needs breaking Next 16) in README.
+
+**Rate limiter hardening — `57b6640`**
+- Fail-open is now LOUD: logs a warning at module load if Redis unconfigured (error-level in production), and every fail-open logs its reason. Wrapped `.limit()` in try/catch so a transient Upstash error fails open gracefully instead of 500-ing. Exported `isRateLimitConfigured`. Verified both fail paths (unconfigured + `.limit()` throws) via throwaway scripts.
+
+**GDPR export + accessibility statement + license/dep docs — `ed63d93`**
+- `GET /api/account/export` (auth-gated, rate-limited) returns all user data (profile, conversations+messages, memories, feedback) as downloadable JSON; "Export my data" button on the Memories page.
+- `/accessibility` statement page (linked in footer + sitemap).
+- README: license compliance (all deps permissive MIT/Apache/ISC/BSD, no GPL; only UNLICENSED = own project) + dependency audit (no unused prod deps) + pinning rationale (keep `^`, lockfile pins exact).
+
+**Chat timeout fix + error sanitization — `4708256`**
+- Root cause of production `FUNCTION_INVOCATION_TIMEOUT` (Vercel 60s): per-attempt `streamText` timeout was 45s (too close to 60s to allow a fallback), plus responses are fully buffered.
+- Fix: per-attempt timeout → 20s (`PER_ATTEMPT_TIMEOUT_MS`), overall time budget `OVERALL_BUDGET_MS`=52s with `MIN_TIME_FOR_ATTEMPT_MS`=12s guard that bails cleanly before the 60s hard kill.
+- All user-facing chat errors now a single generic `GENERIC_ERROR_MESSAGE`; detailed reasons kept in logs/trace only (`lastErrorReason`). Legit CSRF/rate-limit/validation messages kept.
+
+**DB performance — `faef1c8` + migration run by user**
+- Created `supabase/migration-performance-indexes.sql` (USER RAN IT + verified 4 indexes exist): composite `conversations(user_id, updated_at DESC)`, composite `messages(conversation_id, created_at)`, ivfflat `vector_cosine_ops` on `knowledge_docs.embedding` and `memories.embedding` (lists=100).
+- `listConversations` selects only sidebar columns (drops big `summary` blob); export queries conversations directly with `*` to stay complete.
+- `/api/chat`: parallelized the 3 independent pre-model reads (memories, episodic, summary) via `Promise.allSettled`; removed a redundant second `getConversation` (reuse the ownership-check row's summary).
+
+**Chat latency + TPM relief — `1b73df1`**
+- Non-blocking persistence: the save_response block (assistant message save + conversation update + caching + summarize + trace) is now fire-and-forget (`void (async()=>{})()`), so a slow DB write (traces showed 9–23s!) no longer holds the request open. Root-caused via the `traces` table.
+- Trimmed per-request tokens to ease Groq's 8K TPM cap: `maxOutputTokens` 2048→1024; `CONTEXT_WINDOW` 20→12, `SUMMARIZE_THRESHOLD` 24→16. System prompt left intact (tuned for eval suite).
+
+**Diagnosis note:** Production `FUNCTION_INVOCATION_TIMEOUT` + repeated failures were traced (via `traces` table) to Groq free-tier **8K TPM** saturation across all 7 keys + Gemini fallback "high demand" — i.e. free-tier quota, not a code bug. The clean-error and budget fixes make it degrade gracefully. Slow persistence (9–23s) and a one-off 30s `get_auth_context` were the fixable latency contributors.
+
+**PWA manifest + real apple-touch-icon, auth autocomplete, skip link, menu Escape/focus, ARIA live region, CI — `f9c9e1c`, `d14d8e9`, `d672cf7`, `0094304`, `ef96e01`**
+- Auth `autocomplete` attributes (email / current-password / new-password) across login, signup, forgot-password, reset-password.
+- Skip-to-content link (first focusable, visible on focus) → `#main-content` (targets given `tabIndex={-1}` so focus actually moves).
+- Escape-to-close + return-focus on the chat profile menu and sidebar options menu (lightweight dropdowns — not full modal focus-traps, which would be overkill).
+- ARIA live region for chat status; response-text live region added but VoiceOver does NOT reliably read full long responses (KNOWN + ACCEPTED limitation — buttons/nav/status are announced fine).
+- CI: `.github/workflows/ci.yml` (npm ci --legacy-peer-deps → lint → build on push/PR). Added `.eslintrc.json` (extends next/core-web-vitals) — without it `next lint` hung interactively. CI verified green.
+- Real 180×180 `public/apple-touch-icon.png` provided by user; removed the generated `app/apple-icon.tsx` route.
+- Trimmed meta description to 137 chars (cleared the opengraph.xyz warning).
+
+**SEO / search engines (external setup by user):**
+- Bing Webmaster Tools: verified research-agent via `msvalidate.01` meta tag (`app/layout.tsx` verification field, `d009306`); tabishbot.com + ats-resume imported from Google Search Console (already-verified). Sitemaps submitted for all three on Bing.
+- Google Search Console: research-agent covered by the existing `tabishbot.com` Domain property; its sitemap submitted there. Social preview (opengraph.xyz) confirmed rendering correctly across FB/X/LinkedIn.
+
+**Mobile fixes — `fd9608d`**
+- Removed the PWA install prompt / "download app" behavior + poor icon: **deleted `app/manifest.ts`** (no manifest → no install banner / no standalone mode). favicon, apple-touch-icon, OG metadata retained.
+- Fixed chat layout so header (with logout) and input bar stay pinned on mobile. Root cause: `body` had `env(safe-area-inset-*)` padding while the chat used `h-dvh`, causing overflow that pushed header/input off-screen. Fix: removed body safe-area padding (now per-element); added `min-h-0` to the messages scroll container (KEY — lets it scroll internally vs. growing); `shrink-0` on header + input; `overflow-hidden` on the outer `h-dvh` container; safe-area padding on header top + input bottom.
+
+**Security note (NOT a bug):** Password reset appearing to work for an "unknown" account was investigated against `auth.users` — the email had a real Google-OAuth-created account (`provider: google`). `updateUser({password})` only affects the recovery-session user, so it's structurally impossible to reset a non-existent account. A fresh never-used email correctly received NO reset email. Working as designed.
+
+**Verification tooling caveat:** `grep_search` is unreliable on some large `.tsx` files this session (returns no matches even for present strings) — used direct file reads instead. Lint required `.eslintrc.json` to run non-interactively.
+
+**Open / accepted items:**
+- VoiceOver does not read full assistant responses aloud (accepted — status/buttons/nav are announced; long-response reading via live region is unreliable in VoiceOver by design). Fallback option if ever wanted: announce a short "Response ready" cue instead of full text.
+- Error monitoring (Sentry) + uptime monitoring: intentionally skipped (optional for a demo; `/api/health` exists as a hook).
+- Free-tier Groq 8K TPM will still 429 under bursty use — expected, degrades gracefully now.
