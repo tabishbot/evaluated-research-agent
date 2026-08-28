@@ -18,9 +18,9 @@ function LoginContent() {
   useEffect(() => {
     const errParam = searchParams.get('error');
     if (errParam === 'session_expired') {
-      setError('Your sign-in session expired. Please try again.');
+      setError('Your session expired or the link is invalid. Please try again.');
     } else if (errParam === 'auth_callback_failed') {
-      setError('Sign-in failed. Please try again.');
+      setError('This link is invalid or has expired. Please request a new one.');
     }
   }, [searchParams]);
 
