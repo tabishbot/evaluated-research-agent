@@ -11,6 +11,35 @@ const redis =
       })
     : null;
 
+export const isRateLimitConfigured = redis !== null;
+
+// Warn loudly, once, at module load if rate limiting is disabled. In production
+// this should never happen — missing Redis config means we are silently
+// unprotected, which is worth surfacing as an error.
+if (!isRateLimitConfigured) {
+  const msg =
+    '[rate-limit] Upstash Redis not configured — rate limiting is DISABLED (failing open).';
+  if (process.env.NODE_ENV === 'production') {
+    console.error(`${msg} This is unexpected in production; requests are unprotected.`);
+  } else {
+    console.warn(`${msg} (expected in local development)`);
+  }
+}
+
+/**
+ * Fail-open behavior: when the limiter cannot run (Redis unconfigured, or a
+ * transient error talking to Upstash), we allow the request rather than block
+ * legitimate users. We log every fail-open so it is never silent.
+ */
+function failOpen(reason: string, error?: unknown): RateLimitResult {
+  if (error) {
+    console.error(`[rate-limit] failing open (${reason}):`, error);
+  } else if (process.env.NODE_ENV === 'production') {
+    console.error(`[rate-limit] failing open (${reason}) — unprotected request in production.`);
+  }
+  return { allowed: true };
+}
+
 // Guest rate limiter: 10 messages per day
 export const guestLimiter = redis
   ? new Ratelimit({
@@ -62,11 +91,16 @@ export async function checkRateLimit(authContext: AuthContext): Promise<RateLimi
   const limiter = authContext.isAuthenticated ? userLimiter : guestLimiter;
 
   if (!limiter) {
-    // If Redis not configured, allow all (development mode)
-    return { allowed: true };
+    return failOpen('redis not configured');
   }
 
-  const result = await limiter.limit(authContext.identifier);
+  let result;
+  try {
+    result = await limiter.limit(authContext.identifier);
+  } catch (error) {
+    // Transient Upstash error — fail open (log it) instead of 500-ing the user.
+    return failOpen('upstash error', error);
+  }
 
   if (!result.success) {
     const message = authContext.isAuthenticated
@@ -91,7 +125,7 @@ export async function checkRateLimit(authContext: AuthContext): Promise<RateLimi
  * Defense-in-depth rate limit for write endpoints (feedback, conversations, memories).
  * - Admin: never rate limited
  * - Everyone else: 120 writes/minute per identifier
- * Fails open if Redis is not configured (development).
+ * Fails open (loudly logged) if Redis is unconfigured or unreachable.
  */
 export async function checkWriteRateLimit(authContext: AuthContext): Promise<RateLimitResult> {
   if (authContext.isAdmin) {
@@ -99,10 +133,15 @@ export async function checkWriteRateLimit(authContext: AuthContext): Promise<Rat
   }
 
   if (!writeLimiter) {
-    return { allowed: true };
+    return failOpen('redis not configured');
   }
 
-  const result = await writeLimiter.limit(authContext.identifier);
+  let result;
+  try {
+    result = await writeLimiter.limit(authContext.identifier);
+  } catch (error) {
+    return failOpen('upstash error', error);
+  }
 
   if (!result.success) {
     return {
