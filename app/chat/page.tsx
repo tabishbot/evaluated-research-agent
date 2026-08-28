@@ -131,9 +131,11 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }
 
-  // Screen-reader announcement for the assistant's reply. We announce the full
-  // response once when it finishes streaming (announcing every streamed token
-  // would be far too noisy). Status messages cover the in-progress state.
+  // Screen-reader announcement for the assistant's reply. Once a reply finishes
+  // streaming we announce the full text via a live region so it is read aloud.
+  // (Announcing every streamed token would be far too noisy, so we wait for the
+  // completed message.) The region below renders this value unconditionally; the
+  // effect controls WHEN it changes, which is what triggers the live-region read.
   const [srAnnouncement, setSrAnnouncement] = useState('');
   const announcedMessageIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -144,7 +146,11 @@ export default function ChatPage() {
     const text = getMessageText(lastAssistant).trim();
     if (!text) return;
     announcedMessageIdRef.current = lastAssistant.id;
-    setSrAnnouncement(`Assistant response: ${text}`);
+    // Clear first, then set on the next tick, so an identical/again response
+    // still registers as a content change the screen reader will announce.
+    setSrAnnouncement('');
+    const t = setTimeout(() => setSrAnnouncement(`Assistant response: ${text}`), 100);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, messages]);
 
@@ -416,12 +422,12 @@ export default function ChatPage() {
             ? 'An error occurred generating the response.'
             : ''}
         </div>
-        <div aria-live="polite" aria-atomic="true" className="sr-only">
-          {status === 'ready' ? srAnnouncement : ''}
+        <div aria-live="polite" aria-atomic="true" role="status" className="sr-only">
+          {srAnnouncement}
         </div>
 
         {/* Messages */}
-        <div id="main-content" role="main" ref={scrollContainerRef} className="relative flex-1 overflow-y-auto px-4 py-6 scrollbar-hide">
+        <div id="main-content" role="main" tabIndex={-1} ref={scrollContainerRef} className="relative flex-1 overflow-y-auto px-4 py-6 scrollbar-hide focus:outline-none">
           {/* Scroll progress track — center-right, only visible while scrolling */}
           {isScrolling && (
             <div className="fixed right-4 top-1/2 -translate-y-1/2 h-32 w-1.5 rounded-full bg-border/30 z-30 pointer-events-none">
