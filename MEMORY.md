@@ -38,6 +38,7 @@
 | Aug 26 | ESLint | v8 (not 9) | v9 conflicts with eslint-config-next@14 |
 | Aug 26 | .npmrc | legacy-peer-deps=true | Resolves peer dep conflicts |
 | Aug 27 | LLM (final) | GPT-OSS 20B on Groq (primary) | Fast (1000 t/s), token-efficient, tool calling works |
+| Aug 28 | Gemini keys | GOOGLE_GENERATIVE_AI_API_KEY + GOOGLE_GENERATIVE_AI_API_KEYS (comma) | Multi-key rotation for fallback/embeddings/eval; separate GCP projects add quota |
 | Aug 27 | LLM fallback | 5 Groq API keys + Gemini last resort | Multi-key rotation for reliability |
 | Aug 27 | AI SDK (final) | Vercel AI SDK ai@7.0.79 | Required for Gemini thought signatures + tool calling |
 | Aug 27 | Embedding model | gemini-embedding-001 (768d) | Only available model on API key |
@@ -670,3 +671,20 @@ Extensive hardening pass after Phase 8. All committed + pushed to main. Commits 
 - VoiceOver does not read full assistant responses aloud (accepted — status/buttons/nav are announced; long-response reading via live region is unreliable in VoiceOver by design). Fallback option if ever wanted: announce a short "Response ready" cue instead of full text.
 - Error monitoring (Sentry) + uptime monitoring: intentionally skipped (optional for a demo; `/api/health` exists as a hook).
 - Free-tier Groq 8K TPM will still 429 under bursty use — expected, degrades gracefully now.
+
+### Aug 28, 2026 — iOS zoom fix + Gemini key rotation
+
+**iOS Safari input zoom fix — `4544b6a`**
+- Symptom: on iPhone (Safari + Chrome), tapping the message box / auth inputs zoomed the page in and didn't zoom back out. Android + desktop were fine.
+- Cause: iOS auto-zooms into any focused input/textarea/select whose font-size is < 16px. Fields use `text-sm` (14px).
+- Fix: `app/globals.css` — `@media (max-width: 767px) { input, textarea, select { font-size: 16px !important } }`. Scoped to mobile widths so desktop appearance is unchanged; Android unaffected (never zoomed). Kept pinch-zoom enabled (userScalable/maximumScale) — did NOT disable zoom (a11y).
+
+**Gemini API key rotation — `a11043e`**
+- Added multi-key rotation for Gemini, mirroring the Groq pattern. Primary `GOOGLE_GENERATIVE_AI_API_KEY` + comma-separated `GOOGLE_GENERATIVE_AI_API_KEYS` backups. Rationale: production traces showed the single Gemini fallback failing with "high demand" (free-tier per-project quota) exactly when all 7 Groq keys were TPM-throttled.
+- `lib/ai/model.ts`: new `getGeminiApiKeys()` (dedup/trim) + lazy `buildGeminiModels()` via `createGoogleGenerativeAI({apiKey})` + `getGeminiFallbackModels()`. Converted eager `geminiModel`/`evalModel` consts → lazy `getGeminiModel()`/`getEvalModel()` functions (fixes a latent dotenv-before-import hoisting bug in CLI scripts).
+- `/api/chat` (`app/api/chat/route.ts`): modelsToTry now appends EVERY Gemini key after Groq keys (keyIndex -1,-2,... so the Groq-only circuit breaker `keyIndex>=0` skips them). Trace label `gemini_key_N`.
+- Embeddings (`lib/ai/tools/knowledge-search.ts`): `generateEmbedding` + `generateEmbeddings` now rotate across the Gemini key list, retrying next key on 429/failure. Helps semantic cache + episodic retrieval + knowledge search.
+- Eval (`lib/eval/runner.ts` + `judge.ts`): runner tries all Gemini keys (`gemini_key_N`); judge uses `getEvalModel()`. Directly eases the 20 RPD judge cap for full eval runs.
+- `.env.example`: documented `GOOGLE_GENERATIVE_AI_API_KEYS`.
+- Build + lint pass. **USER ACTION:** add `GOOGLE_GENERATIVE_AI_API_KEYS=k2,k3,...` to `.env.local` AND Vercel (as Config), redeploy. Keys must be from SEPARATE Google Cloud projects to actually add quota (same-project keys share limits).
+- Caveat: helps for per-key quota failures (the common case); won't help a genuine global Gemini outage.
