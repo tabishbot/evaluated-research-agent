@@ -306,7 +306,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex h-dvh">
+    <div className="flex h-dvh overflow-hidden">
       {/* Sidebar */}
       <Sidebar
         currentConversationId={conversationId}
@@ -319,8 +319,11 @@ export default function ChatPage() {
 
       {/* Main chat area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Header */}
-        <header className="flex items-center justify-between border-b border-border px-4 py-3">
+        {/* Header — pinned at top (shrink-0 so it never scrolls away or gets squeezed) */}
+        <header
+          className="shrink-0 flex items-center justify-between border-b border-border px-4 py-3"
+          style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+        >
           <div className="flex items-center gap-3">
             {/* Hamburger menu for mobile + sidebar toggle */}
             <button
@@ -426,8 +429,9 @@ export default function ChatPage() {
           {srAnnouncement}
         </div>
 
-        {/* Messages */}
-        <div id="main-content" role="main" tabIndex={-1} ref={scrollContainerRef} className="relative flex-1 overflow-y-auto px-4 py-6 scrollbar-hide focus:outline-none">
+        {/* Messages — min-h-0 lets this flex child scroll internally instead of
+            growing and pushing the header/input off-screen on mobile */}
+        <div id="main-content" role="main" tabIndex={-1} ref={scrollContainerRef} className="relative flex-1 min-h-0 overflow-y-auto px-4 py-6 scrollbar-hide focus:outline-none">
           {/* Scroll progress track — center-right, only visible while scrolling */}
           {isScrolling && (
             <div className="fixed right-4 top-1/2 -translate-y-1/2 h-32 w-1.5 rounded-full bg-border/30 z-30 pointer-events-none">
@@ -578,8 +582,11 @@ export default function ChatPage() {
           </div>
         </div>
 
-        {/* Input */}
-        <div className="border-t border-border px-4 py-4">
+        {/* Input — pinned at bottom (shrink-0), with safe-area padding for the home indicator */}
+        <div
+          className="shrink-0 border-t border-border px-4 py-4"
+          style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+        >
           <form
             onSubmit={handleSubmit}
             className="mx-auto flex max-w-3xl items-end gap-2"
