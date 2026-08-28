@@ -1,13 +1,8 @@
 import { z } from 'zod';
 
-// Chat message validation
-export const chatMessageSchema = z.object({
-  message: z
-    .string()
-    .min(1, 'Message cannot be empty')
-    .max(4000, 'Message must be under 4000 characters'),
-  conversationId: z.string().uuid().optional(),
-});
+// Note: the chat route (/api/chat) receives the Vercel AI SDK `messages` array
+// format (parts/content), not a single message string, so it validates inline
+// rather than via a Zod schema here.
 
 // Feedback validation
 export const feedbackSchema = z.object({

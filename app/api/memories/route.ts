@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth';
 import { listMemories, deleteMemory, createMemory } from '@/lib/db/memories';
 import { requireCsrf } from '@/lib/csrf';
+import { checkWriteRateLimit } from '@/lib/rate-limit';
 
 /**
  * GET /api/memories — List user's memories
@@ -44,6 +45,11 @@ export async function POST(req: Request) {
         { error: 'Authentication required' },
         { status: 401 }
       );
+    }
+
+    const rateLimit = await checkWriteRateLimit(authContext);
+    if (!rateLimit.allowed) {
+      return NextResponse.json({ error: rateLimit.message }, { status: 429 });
     }
 
     const body = await req.json();
@@ -101,6 +107,11 @@ export async function DELETE(req: Request) {
         { error: 'Authentication required' },
         { status: 401 }
       );
+    }
+
+    const rateLimit = await checkWriteRateLimit(authContext);
+    if (!rateLimit.allowed) {
+      return NextResponse.json({ error: rateLimit.message }, { status: 429 });
     }
 
     const body = await req.json();

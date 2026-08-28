@@ -195,6 +195,10 @@ Notes:
 
 ---
 
+## Known Security Notes
+
+- **PostCSS transitive advisory (`npm audit`):** `npm audit` reports high-severity PostCSS advisories (arbitrary `.map` file read via attacker-controlled `sourceMappingURL`). These come in transitively through Next 14's build toolchain, are **build-time only**, and are not reachable in the deployed runtime (no untrusted CSS is processed in production). The clean upgrade path is Next 16, which is a breaking change. Decision: treat as a known, low-risk transitive issue and revisit when upgrading Next, rather than force-upgrading now.
+
 ## License
 
 Private project. Source code is not licensed for reuse.

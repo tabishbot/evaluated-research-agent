@@ -8,6 +8,7 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
   viewportFit: 'cover',
+  themeColor: '#0a0a0b',
 };
 
 const inter = Inter({ subsets: ['latin'] });
@@ -22,6 +23,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_APP_URL || 'https://research-agent.tabishbot.com'
   ),
+  alternates: {
+    canonical: '/',
+  },
   keywords: [
     'AI research assistant',
     'machine learning',

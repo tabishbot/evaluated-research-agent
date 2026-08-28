@@ -3,6 +3,8 @@ import { getAuthContext } from '@/lib/auth';
 import { createFeedback } from '@/lib/db/feedback';
 import { createServiceClient } from '@/lib/supabase/server';
 import { requireCsrf } from '@/lib/csrf';
+import { checkWriteRateLimit } from '@/lib/rate-limit';
+import { feedbackSchema, validateRequest } from '@/lib/validation';
 
 export async function POST(req: Request) {
   const csrfError = requireCsrf(req);
@@ -14,13 +16,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { messageId, rating } = body;
-
-    if (!messageId || typeof messageId !== 'string') {
-      return NextResponse.json({ error: 'messageId is required' }, { status: 400 });
+    const rateLimit = await checkWriteRateLimit(authContext);
+    if (!rateLimit.allowed) {
+      return NextResponse.json({ error: rateLimit.message }, { status: 429 });
     }
 
+    const body = await req.json();
+    const validation = validateRequest(feedbackSchema, body);
+    if (!validation.success) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
+    }
+    const { messageId, rating } = validation.data;
+
+    // Business rule: this product only records thumbs up (5) or down (1)
     if (rating !== 1 && rating !== 5) {
       return NextResponse.json({ error: 'rating must be 1 (down) or 5 (up)' }, { status: 400 });
     }

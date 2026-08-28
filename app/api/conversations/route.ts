@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth';
 import { listConversations, createConversation, deleteConversation, updateConversation } from '@/lib/db/conversations';
 import { requireCsrf } from '@/lib/csrf';
+import { checkWriteRateLimit } from '@/lib/rate-limit';
 
 /**
  * GET /api/conversations — List user's conversations
@@ -47,6 +48,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Sign in to save conversations' }, { status: 401 });
     }
 
+    const rateLimit = await checkWriteRateLimit(authContext);
+    if (!rateLimit.allowed) {
+      return NextResponse.json({ error: rateLimit.message }, { status: 429 });
+    }
+
     const body = await req.json().catch(() => ({}));
 
     const conversation = await createConversation({
@@ -85,6 +91,11 @@ export async function DELETE(req: Request) {
 
     if (!authContext.isAuthenticated) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
+    const rateLimit = await checkWriteRateLimit(authContext);
+    if (!rateLimit.allowed) {
+      return NextResponse.json({ error: rateLimit.message }, { status: 429 });
     }
 
     const body = await req.json();
@@ -133,6 +144,11 @@ export async function PATCH(req: Request) {
 
     if (!authContext.isAuthenticated) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
+    const rateLimit = await checkWriteRateLimit(authContext);
+    if (!rateLimit.allowed) {
+      return NextResponse.json({ error: rateLimit.message }, { status: 429 });
     }
 
     const body = await req.json();

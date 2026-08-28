@@ -29,6 +29,17 @@ export const userLimiter = redis
     })
   : null;
 
+// Write-operation limiter for non-chat mutations (feedback, conversations, memories).
+// Generous limit — this is defense-in-depth against abuse of already auth-gated routes,
+// not a product constraint. 120 writes per minute per identifier.
+export const writeLimiter = redis
+  ? new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(120, '1 m'),
+      prefix: 'ratelimit:write',
+    })
+  : null;
+
 export type RateLimitResult = {
   allowed: boolean;
   remaining?: number;
@@ -66,6 +77,39 @@ export async function checkRateLimit(authContext: AuthContext): Promise<RateLimi
       remaining: result.remaining,
       resetAt: new Date(result.reset),
       message,
+    };
+  }
+
+  return {
+    allowed: true,
+    remaining: result.remaining,
+    resetAt: new Date(result.reset),
+  };
+}
+
+/**
+ * Defense-in-depth rate limit for write endpoints (feedback, conversations, memories).
+ * - Admin: never rate limited
+ * - Everyone else: 120 writes/minute per identifier
+ * Fails open if Redis is not configured (development).
+ */
+export async function checkWriteRateLimit(authContext: AuthContext): Promise<RateLimitResult> {
+  if (authContext.isAdmin) {
+    return { allowed: true };
+  }
+
+  if (!writeLimiter) {
+    return { allowed: true };
+  }
+
+  const result = await writeLimiter.limit(authContext.identifier);
+
+  if (!result.success) {
+    return {
+      allowed: false,
+      remaining: result.remaining,
+      resetAt: new Date(result.reset),
+      message: 'Too many requests. Please slow down and try again shortly.',
     };
   }
 
