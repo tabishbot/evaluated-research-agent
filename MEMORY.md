@@ -755,3 +755,12 @@ Audited the app against a consolidated ~70-item "vibe-coded app security" checkl
 **Process:** done on branch `upgrade/next-15` off `d6c1f12`; deps-only checkpoint committed first so the codemod had a clean tree, then the code changes. AI SDK v7 (`@ai-sdk/react@4`) + `@supabase/ssr` are React-19-compatible (verified — no React-18 peer pin).
 
 **Current constraints (superseding earlier Next-14-era notes):** Next 15.x, React 19, Tailwind still 3.4, ESLint still v8 with eslint-config-next 15, tsconfig target ES2017, `.npmrc legacy-peer-deps=true` still required.
+
+### Aug 28, 2026 — mathjs 13 → 15 (clears the last runtime advisory)
+
+Follow-up to the Next 15 upgrade. Bumped **mathjs 13.2.3 → 15.2.0** to clear `GHSA-29qv-4j9f-fjw5` (the calculator-tool runtime advisory — "unsafe object property setter" / arbitrary-JS-via-expression-parser). The changelog confirms the exact fix landed in **15.1.1**: "Fix: two security vulnerabilities that allowed executing arbitrary JavaScript via the expression parser."
+- Reviewed v14 + v15.0.0 breaking changes: unary `%` precedence, hex/bin/oct delimiter requirement, `size` returns Array, SparseMatrix flatten throws, matrix subset behavior. **None affect our usage** — the calculator only does a bare `evaluate(expression)` and stringifies the result.
+- Functionally verified on 15.2.0: 2^10, sqrt, sin(pi/4), unit conversions (km→miles, inch→cm), mean, det([...]), 5!, log(1000,10) all evaluate correctly. Clean `npm run build` passes.
+- `package.json` range now `^15.2.0`.
+
+**npm audit now: only postcss remains** (build-time only, transitive under next — accept; needs next to bump bundled postcss or a Next 16 move). All RUNTIME advisories cleared (next framework, dompurify, mathjs all done).
