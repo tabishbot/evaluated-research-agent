@@ -50,6 +50,7 @@ export default function PrivacyPage() {
               <li><strong className="text-foreground">Google Gemini:</strong> Fallback LLM, embeddings, and evaluation judge.</li>
               <li><strong className="text-foreground">Tavily / Google Custom Search:</strong> Web search results when the agent searches online.</li>
               <li><strong className="text-foreground">Upstash:</strong> Redis for rate limiting and caching (no message content stored).</li>
+              <li><strong className="text-foreground">Resend:</strong> Transactional email delivery (account confirmation, password reset). Processes your email address only.</li>
               <li><strong className="text-foreground">Vercel:</strong> Application hosting.</li>
             </ul>
             <p className="mt-2">Each provider has its own privacy policy governing data it processes.</p>
