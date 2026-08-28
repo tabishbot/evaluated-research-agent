@@ -164,8 +164,9 @@ export default function Sidebar({
             }}
             className="rounded-lg p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             title="New chat"
+            aria-label="New chat"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-5 h-5" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
             </svg>
           </button>
@@ -204,6 +205,7 @@ export default function Sidebar({
                     {renaming === conv.id ? (
                       <input
                         autoFocus
+                        aria-label="Rename conversation"
                         value={renameValue}
                         onChange={(e) => setRenameValue(e.target.value)}
                         onBlur={() => submitRename(conv.id)}
@@ -236,8 +238,11 @@ export default function Sidebar({
                         }}
                         className="flex md:hidden md:group-hover:flex ml-2 p-1 rounded text-muted-foreground hover:text-foreground transition-colors items-center"
                         title="Options"
+                        aria-label="Conversation options"
+                        aria-haspopup="menu"
+                        aria-expanded={menuOpen === conv.id}
                       >
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-4 h-4" aria-hidden="true" focusable="false" fill="currentColor" viewBox="0 0 24 24">
                           <circle cx="12" cy="5" r="1.5" />
                           <circle cx="12" cy="12" r="1.5" />
                           <circle cx="12" cy="19" r="1.5" />

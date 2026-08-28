@@ -292,8 +292,10 @@ export default function ChatPage() {
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="rounded-lg p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               title="Toggle sidebar"
+              aria-label="Toggle sidebar"
+              aria-expanded={sidebarOpen}
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
@@ -305,9 +307,10 @@ export default function ChatPage() {
               onClick={handleNewChat}
               className="text-xs text-muted-foreground hover:text-foreground transition-colors border border-border rounded-lg px-2 py-1.5 sm:px-2.5"
               title="New chat"
+              aria-label="New chat"
             >
               <span className="hidden sm:inline">New Chat</span>
-              <svg className="w-4 h-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4 sm:hidden" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
               </svg>
             </button>
@@ -316,9 +319,10 @@ export default function ChatPage() {
                 href="/chat/memories"
                 className="text-xs text-muted-foreground hover:text-foreground transition-colors border border-border rounded-lg px-2 py-1.5 sm:px-2.5"
                 title="My Memories"
+                aria-label="My Memories"
               >
                 <span className="hidden sm:inline">Memories</span>
-                <svg className="w-4 h-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 sm:hidden" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.26 10.147a60.436 60.436 0 00-.491 6.347A48.627 48.627 0 0112 20.904a48.627 48.627 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.57 50.57 0 00-2.658-.813A59.905 59.905 0 0112 3.493a59.902 59.902 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342" />
                 </svg>
               </a>
@@ -329,6 +333,9 @@ export default function ChatPage() {
                   onClick={() => setShowMenu(!showMenu)}
                   className="w-8 h-8 rounded-full bg-primary/20 border border-primary/40 flex items-center justify-center text-primary text-xs font-medium hover:bg-primary/30 transition-colors"
                   title={user.email}
+                  aria-label="Account menu"
+                  aria-haspopup="menu"
+                  aria-expanded={showMenu}
                 >
                   {user.email?.charAt(0).toUpperCase() || 'U'}
                 </button>
@@ -390,8 +397,9 @@ export default function ChatPage() {
               onClick={scrollToBottom}
               className="fixed bottom-28 right-4 z-30 rounded-full bg-card border border-border shadow-lg p-2 text-muted-foreground hover:text-foreground hover:bg-muted transition-all opacity-80 hover:opacity-100"
               title="Scroll to bottom"
+              aria-label="Scroll to bottom"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
               </svg>
             </button>
@@ -532,6 +540,7 @@ export default function ChatPage() {
               onChange={handleTextareaChange}
               onKeyDown={handleKeyDown}
               placeholder="Ask about AI, ML, programming..."
+              aria-label="Message the research agent"
               rows={1}
               maxLength={4000}
               className="flex-1 resize-none rounded-xl border border-border bg-card px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
@@ -687,8 +696,10 @@ function MessageActions({ text, messageId }: { text: string; messageId: string }
         onClick={() => handleFeedback('up')}
         className={`transition-colors ${feedback === 'up' ? 'text-green-400' : 'text-muted-foreground hover:text-foreground'}`}
         title="Good response"
+        aria-label="Good response"
+        aria-pressed={feedback === 'up'}
       >
-        <svg className="w-3.5 h-3.5" fill={feedback === 'up' ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
+        <svg className="w-3.5 h-3.5" aria-hidden="true" focusable="false" fill={feedback === 'up' ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 9V5a3 3 0 00-3-3l-4 9v11h11.28a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3H14z" />
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3" />
         </svg>
@@ -697,8 +708,10 @@ function MessageActions({ text, messageId }: { text: string; messageId: string }
         onClick={() => handleFeedback('down')}
         className={`transition-colors ${feedback === 'down' ? 'text-red-400' : 'text-muted-foreground hover:text-foreground'}`}
         title="Poor response"
+        aria-label="Poor response"
+        aria-pressed={feedback === 'down'}
       >
-        <svg className="w-3.5 h-3.5" fill={feedback === 'down' ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
+        <svg className="w-3.5 h-3.5" aria-hidden="true" focusable="false" fill={feedback === 'down' ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 15v4a3 3 0 003 3l4-9V2H5.72a2 2 0 00-2 1.7l-1.38 9a2 2 0 002 2.3H10z" />
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 2h3a2 2 0 012 2v7a2 2 0 01-2 2h-3" />
         </svg>
