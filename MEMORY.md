@@ -789,3 +789,11 @@ Post-review of privacy/terms/accessibility/404/admin-security/error-handling. Ev
 - Build + lint pass. Next accepted both as valid special files (it type-checks the `{ error, reset }` signature).
 
 **Review conclusion (nothing else needed):** privacy (11 sections + cookie table + GDPR basis), terms (12 sections + AI disclaimer + correct 60/hr limit), accessibility (honest "substantially conformant" WCAG 2.1 AA), custom 404 (noindex, branded), admin security (layout server-guard on all pages + requireAdmin/isAdmin on both /api/admin/* routes) — all complete and correct.
+
+### Aug 28, 2026 — @supabase/ssr 0.5.2 → 0.12.5 (auth layer currency)
+
+Bumped the most-outdated dependency (7 minors behind) — it's the auth/session cookie layer, so done carefully. No CVE drove this; it's currency + it picks up two auth correctness fixes: 0.10.0 "pass cache headers to setAll to prevent CDN caching of auth responses" and 0.8.1 "skipAutoInitialize to prevent SSR token-refresh race condition."
+- Changelog review (0.5.2→0.12.5): **no hard breaking changes** in range. The `get/set/remove` → `getAll/setAll` cookie rewrite landed at 0.4.0 (before our 0.5.2) and we ALREADY use `getAll/setAll` everywhere, so we were on the right side of the only breaking change. `CookieOptions` type still exported (used in server.ts, middleware.ts, callback route). Browser client (client.ts) uses defaults, no custom cookie methods.
+- Surface: 4 files — lib/supabase/server.ts (2 clients), lib/supabase/client.ts, middleware.ts, app/api/auth/callback/route.ts. No code changes needed — just the version bump.
+- Verified: build + lint clean, `npm audit` still **0 vulnerabilities**. Runtime smoke test (prod build, port 3124): health 200; middleware sets guest+csrf cookies (SSR session-refresh path); /admin 307→/login (getAuthContext → SSR createServerClient → getUser → admin check); /login 200 (browser client); /api/conversations guest → empty list 200.
+- CAVEAT: smoke test covers unauthenticated/guest paths only. A real logged-in session + OAuth code exchange run through the same (unchanged-usage) getAll/setAll code, so confident — but worth a real sign-in on the deployed app to be 100% sure. package.json range now `^0.12.5`.
