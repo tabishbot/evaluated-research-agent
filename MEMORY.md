@@ -764,3 +764,18 @@ Follow-up to the Next 15 upgrade. Bumped **mathjs 13.2.3 → 15.2.0** to clear `
 - `package.json` range now `^15.2.0`.
 
 **npm audit now: only postcss remains** (build-time only, transitive under next — accept; needs next to bump bundled postcss or a Next 16 move). All RUNTIME advisories cleared (next framework, dompurify, mathjs all done).
+
+### Aug 28, 2026 — postcss override → npm audit CLEAN (0 vulnerabilities)
+
+Closed the last remaining advisory (the build-time postcss chain) WITHOUT a Next 16 upgrade, via a scoped `overrides`.
+- Root cause: everything in the tree already used patched `postcss@8.5.26` (our devDep, autoprefixer, all tailwindcss deps) EXCEPT `next@15.5.24`, which pins its own bundled `postcss` to the EXACT version `8.4.31` (nested at `node_modules/next/node_modules/postcss`). That single copy carried the 4 advisories (`GHSA-qx2v-qp2m-jg93` XSS + 3 sourceMappingURL path-traversal/`.map` disclosure).
+- Fix: added to `package.json`:
+  ```json
+  "overrides": { "next": { "postcss": "^8.5.26" } }
+  ```
+  (Tried `"$postcss"` token first — didn't force the on-disk swap. Explicit `^8.5.26` works.)
+- Gotcha: a plain `npm install` did NOT apply it — the lockfile had the old resolution pinned and npm kept regenerating the nested `8.4.31`. Had to do a **full clean reinstall** (`rm -rf node_modules package-lock.json && npm install --legacy-peer-deps`) for the override to take. After that, `next` dedupes to hoisted `postcss@8.5.26` with NO nested copy on disk.
+- Verified: `npm audit` → **found 0 vulnerabilities**. Clean `npm run build` passes; generated a 44KB CSS bundle with Tailwind utilities + `--tw` vars present, so the postcss/Tailwind pipeline is intact (8.5.26 is a backward-compatible minor over Next's pinned 8.4.31 — the pin was conservative, not an API requirement).
+- Note: because the override lives in package.json + regenerated lockfile, future installs keep it. If a Next upgrade ever bumps its own postcss past 8.5.26, the override can be dropped (harmless if left).
+
+**Security posture: npm audit is now fully clean (0 vulns). All runtime AND build-time advisories cleared.**
