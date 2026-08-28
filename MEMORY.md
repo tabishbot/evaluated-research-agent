@@ -688,3 +688,15 @@ Extensive hardening pass after Phase 8. All committed + pushed to main. Commits 
 - `.env.example`: documented `GOOGLE_GENERATIVE_AI_API_KEYS`.
 - Build + lint pass. **USER ACTION:** add `GOOGLE_GENERATIVE_AI_API_KEYS=k2,k3,...` to `.env.local` AND Vercel (as Config), redeploy. Keys must be from SEPARATE Google Cloud projects to actually add quota (same-project keys share limits).
 - Caveat: helps for per-key quota failures (the common case); won't help a genuine global Gemini outage.
+
+### Aug 28, 2026 — Gemini rotation verified + eval judge key rotation
+
+**Verified Gemini multi-key rotation is live (user added the keys).**
+- Directly probed each configured Gemini key: **4 keys loaded** (primary + 3 from `GOOGLE_GENERATIVE_AI_API_KEYS`). Result: `gemini_key_1` (primary) = **QUOTA EXHAUSTED** (the exact key that was failing with "high demand" in prod), `gemini_key_2/3/4` = **OK**. So the backups from separate GCP projects add real, independent quota — rotation works.
+- Under a no-delay eval load test, Groq's 7-key rotation absorbed nearly all traffic (one Groq org even hit its **daily** 200K TPD cap; the rest cycled TPM 429s) and still found a healthy Groq key for almost every request — so the agent rarely had to cascade all the way to Gemini. Gemini correctly sits as last resort. (Diagnostic scripts were temporary and deleted.)
+
+**Fixed: eval judge now rotates across all Gemini keys.**
+- Root cause of eval runs scoring 0: the LLM-as-judge used only the single primary key (`getEvalModel()` = `buildGeminiModels()[0]`) with `maxRetries: 2` — all retries hit the same exhausted key, so once `gemini_key_1` hit its free-tier 20 RPD cap, EVERY case failed with "exceeded your current quota". The *agent* rotated 4 keys; the *judge* did not.
+- Fix: added `getEvalModels()` (plural, returns all Gemini models) to `lib/ai/model.ts`. `lib/eval/judge.ts` now loops through every Gemini key with `maxRetries: 0` (our loop handles fallback), falling through to the next key on quota/429/rate-limit errors; returns the 0-score sentinel only if ALL keys fail.
+- Verified: a 3-case run that previously scored 0/0/0 (quota) now scores 5/5/5, 0 failures — the judge rolls past the exhausted primary onto the working backups.
+- Build + eval both pass.

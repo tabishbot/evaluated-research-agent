@@ -1,6 +1,6 @@
 import { generateObject } from 'ai';
 import { z } from 'zod';
-import { getEvalModel } from '@/lib/ai/model';
+import { getEvalModels } from '@/lib/ai/model';
 
 /**
  * LLM-as-Judge
@@ -97,41 +97,60 @@ ${response || '(empty response)'}
 ## Your Task
 Score this response on relevance, factuality, and tool_usage (each 1-5). Provide brief reasoning for each score.`;
 
-  try {
-    const result = await generateObject({
-      model: getEvalModel(),
-      schema: scoreSchema,
-      system: JUDGE_SYSTEM_PROMPT,
-      prompt: userPrompt,
-      maxRetries: 2,
-      temperature: 0.1, // Low temperature for consistent scoring
-    });
+  // Rotate through every configured Gemini key. The judge's single-key version
+  // failed the entire scoring run the moment the primary key hit its free-tier
+  // daily cap; trying each key in turn lets a full eval survive on the free tier.
+  const models = getEvalModels();
+  let lastError: unknown = null;
 
-    const scores = result.object;
-    const composite = 0.4 * scores.relevance + 0.3 * scores.factuality + 0.3 * scores.tool_usage;
+  for (let i = 0; i < models.length; i++) {
+    try {
+      const result = await generateObject({
+        model: models[i],
+        schema: scoreSchema,
+        system: JUDGE_SYSTEM_PROMPT,
+        prompt: userPrompt,
+        // Don't burn retries on the same (likely quota-exhausted) key — our own
+        // loop handles falling through to the next key instead.
+        maxRetries: 0,
+        temperature: 0.1, // Low temperature for consistent scoring
+      });
 
-    return {
-      relevance: scores.relevance,
-      factuality: scores.factuality,
-      tool_usage: scores.tool_usage,
-      composite: Math.round(composite * 100) / 100,
-      reasoning: [
-        `Relevance (${scores.relevance}/5): ${scores.relevance_reasoning}`,
-        `Factuality (${scores.factuality}/5): ${scores.factuality_reasoning}`,
-        `Tool Usage (${scores.tool_usage}/5): ${scores.tool_usage_reasoning}`,
-      ].join('\n'),
-    };
-  } catch (error) {
-    console.error('[eval/judge] Scoring failed:', error);
-    // Return a default "could not evaluate" score
-    return {
-      relevance: 0,
-      factuality: 0,
-      tool_usage: 0,
-      composite: 0,
-      reasoning: `Scoring failed: ${error instanceof Error ? error.message : String(error)}`,
-    };
+      const scores = result.object;
+      const composite = 0.4 * scores.relevance + 0.3 * scores.factuality + 0.3 * scores.tool_usage;
+
+      return {
+        relevance: scores.relevance,
+        factuality: scores.factuality,
+        tool_usage: scores.tool_usage,
+        composite: Math.round(composite * 100) / 100,
+        reasoning: [
+          `Relevance (${scores.relevance}/5): ${scores.relevance_reasoning}`,
+          `Factuality (${scores.factuality}/5): ${scores.factuality_reasoning}`,
+          `Tool Usage (${scores.tool_usage}/5): ${scores.tool_usage_reasoning}`,
+        ].join('\n'),
+      };
+    } catch (error) {
+      lastError = error;
+      const msg = error instanceof Error ? error.message : String(error);
+      const isQuota = /quota|RESOURCE_EXHAUSTED|429|rate limit/i.test(msg);
+      console.warn(`[eval/judge] Key ${i + 1}/${models.length} failed${isQuota ? ' (quota/rate limit)' : ''}: ${msg.slice(0, 120)}`);
+      // On quota/rate-limit errors, fall through to the next key. For other
+      // errors (e.g. a malformed response) the next key is unlikely to help,
+      // but trying it is cheap and harmless, so we continue regardless.
+      continue;
+    }
   }
+
+  console.error('[eval/judge] Scoring failed on all Gemini keys:', lastError);
+  // Return a default "could not evaluate" score
+  return {
+    relevance: 0,
+    factuality: 0,
+    tool_usage: 0,
+    composite: 0,
+    reasoning: `Scoring failed: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+  };
 }
 
 /**

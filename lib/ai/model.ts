@@ -133,3 +133,12 @@ export function getGeminiModel(): LanguageModel {
 export function getEvalModel(): LanguageModel {
   return buildGeminiModels()[0];
 }
+
+/**
+ * All evaluation judge models in fallback order (one per Gemini key).
+ * The judge rotates through these so a single exhausted key (very common on
+ * the free tier's 20 req/day cap) doesn't fail the whole scoring run.
+ */
+export function getEvalModels(): LanguageModel[] {
+  return buildGeminiModels();
+}
