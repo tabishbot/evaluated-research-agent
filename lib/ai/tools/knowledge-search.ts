@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createServiceClient } from '@/lib/supabase/server';
 import { getCachedKnowledgeResults, setCachedKnowledgeResults } from '@/lib/cache';
 import { assignVariant, rerankByKeywordOverlap, logRetrievalTest } from '@/lib/ai/retrieval-testing';
+import { getGeminiApiKeys } from '@/lib/ai/model';
 
 /**
  * Knowledge Base Search Tool — pgvector semantic search.
@@ -19,40 +20,50 @@ const EMBEDDING_DIMENSIONS = 768;
  * Generate embedding for a single query string using Gemini API directly.
  */
 export async function generateEmbedding(text: string): Promise<number[]> {
-  const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-  if (!apiKey) throw new Error('GOOGLE_GENERATIVE_AI_API_KEY not configured');
+  const keys = getGeminiApiKeys();
+  if (keys.length === 0) throw new Error('GOOGLE_GENERATIVE_AI_API_KEY not configured');
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${EMBEDDING_MODEL}:embedContent?key=${apiKey}`;
+  let lastError: Error | null = null;
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: `models/${EMBEDDING_MODEL}`,
-      content: { parts: [{ text: text.slice(0, 10000) }] },
-      taskType: 'RETRIEVAL_QUERY',
-      outputDimensionality: EMBEDDING_DIMENSIONS,
-    }),
-    signal: AbortSignal.timeout(10000),
-  });
+  // Try each Gemini key in order; rotate to the next on failure (e.g. 429/quota).
+  for (const apiKey of keys) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${EMBEDDING_MODEL}:embedContent?key=${apiKey}`;
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: `models/${EMBEDDING_MODEL}`,
+          content: { parts: [{ text: text.slice(0, 10000) }] },
+          taskType: 'RETRIEVAL_QUERY',
+          outputDimensionality: EMBEDDING_DIMENSIONS,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Gemini Embedding API error ${response.status}: ${errorText}`);
+      if (!response.ok) {
+        const errorText = await response.text();
+        lastError = new Error(`Gemini Embedding API error ${response.status}: ${errorText}`);
+        continue; // try next key
+      }
+
+      const data = await response.json();
+      return data.embedding.values;
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      continue; // network/timeout — try next key
+    }
   }
 
-  const data = await response.json();
-  return data.embedding.values;
+  throw lastError ?? new Error('Gemini Embedding API: all keys failed');
 }
 
 /**
  * Generate embeddings for multiple texts (batch).
  */
 export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
-  const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-  if (!apiKey) throw new Error('GOOGLE_GENERATIVE_AI_API_KEY not configured');
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${EMBEDDING_MODEL}:batchEmbedContents?key=${apiKey}`;
+  const keys = getGeminiApiKeys();
+  if (keys.length === 0) throw new Error('GOOGLE_GENERATIVE_AI_API_KEY not configured');
 
   const requests = texts.map((text) => ({
     model: `models/${EMBEDDING_MODEL}`,
@@ -61,20 +72,33 @@ export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
     outputDimensionality: EMBEDDING_DIMENSIONS,
   }));
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ requests }),
-    signal: AbortSignal.timeout(15000),
-  });
+  let lastError: Error | null = null;
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Gemini Embedding API error ${response.status}: ${errorText}`);
+  for (const apiKey of keys) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${EMBEDDING_MODEL}:batchEmbedContents?key=${apiKey}`;
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requests }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        lastError = new Error(`Gemini Embedding API error ${response.status}: ${errorText}`);
+        continue;
+      }
+
+      const data = await response.json();
+      return data.embeddings.map((e: { values: number[] }) => e.values);
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      continue;
+    }
   }
 
-  const data = await response.json();
-  return data.embeddings.map((e: { values: number[] }) => e.values);
+  throw lastError ?? new Error('Gemini Embedding API: all keys failed');
 }
 
 // --- Exported Tool Definition ---

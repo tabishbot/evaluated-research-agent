@@ -1,6 +1,6 @@
 import { streamText, isStepCount } from 'ai';
 import type { LanguageModel } from 'ai';
-import { getGroqFallbackModels, geminiModel } from '@/lib/ai/model';
+import { getGroqFallbackModels, getGeminiFallbackModels } from '@/lib/ai/model';
 import { getSystemPrompt } from '@/lib/ai/prompts';
 import { webSearchTool } from '@/lib/ai/tools/web-search';
 import { knowledgeSearchTool } from '@/lib/ai/tools/knowledge-search';
@@ -70,10 +70,11 @@ async function runTestCase(
 
   // Get available models
   const groqModels = getGroqFallbackModels();
+  const geminiModels = getGeminiFallbackModels();
   const healthyIndices = await getHealthyKeyIndices(groqModels.length);
   const modelsToTry: { model: LanguageModel; keyIndex: number; name: string }[] = [
     ...healthyIndices.map((i) => ({ model: groqModels[i], keyIndex: i, name: `groq_key_${i + 1}` })),
-    { model: geminiModel, keyIndex: -1, name: 'gemini' },
+    ...geminiModels.map((model, i) => ({ model, keyIndex: -(i + 1), name: `gemini_key_${i + 1}` })),
   ];
 
   for (const { model, keyIndex, name } of modelsToTry) {

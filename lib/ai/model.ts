@@ -1,4 +1,4 @@
-import { google } from '@ai-sdk/google';
+import { google, createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createGroq } from '@ai-sdk/groq';
 import type { LanguageModel } from 'ai';
 
@@ -61,16 +61,75 @@ export function getGroqFallbackModels(): LanguageModel[] {
   return buildGroqModels();
 }
 
+const GEMINI_MODEL = 'gemini-3.5-flash';
+
 /**
- * Get the primary chat model (first Groq key, or Gemini if none).
+ * Build the ordered list of Gemini API keys:
+ *   GOOGLE_GENERATIVE_AI_API_KEY (primary) + GOOGLE_GENERATIVE_AI_API_KEYS (comma-separated backups).
+ * De-duplicated, trimmed. Shared by the chat fallback models and embeddings so
+ * rotation is consistent everywhere Gemini is used. Exported for reuse.
+ */
+export function getGeminiApiKeys(): string[] {
+  const keys: string[] = [];
+  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    keys.push(process.env.GOOGLE_GENERATIVE_AI_API_KEY.trim());
+  }
+  if (process.env.GOOGLE_GENERATIVE_AI_API_KEYS) {
+    for (const k of process.env.GOOGLE_GENERATIVE_AI_API_KEYS.split(',')) {
+      const t = k.trim();
+      if (t) keys.push(t);
+    }
+  }
+  return Array.from(new Set(keys));
+}
+
+let _geminiModels: LanguageModel[] | null = null;
+
+function buildGeminiModels(): LanguageModel[] {
+  if (_geminiModels !== null) return _geminiModels;
+
+  const keys = getGeminiApiKeys();
+  if (keys.length === 0) {
+    // Fall back to the SDK default (reads env itself) so behavior is unchanged
+    // when no keys are explicitly listed.
+    _geminiModels = [google(GEMINI_MODEL)];
+  } else {
+    _geminiModels = keys.map((key) =>
+      createGoogleGenerativeAI({ apiKey: key })(GEMINI_MODEL)
+    );
+  }
+
+  console.log(`[model] ${_geminiModels.length} Gemini API key(s) configured`);
+  return _geminiModels;
+}
+
+/**
+ * Get all Gemini models in fallback order (lazy-initialized).
+ * Used as the last-resort tier after all Groq keys are exhausted.
+ */
+export function getGeminiFallbackModels(): LanguageModel[] {
+  return buildGeminiModels();
+}
+
+/**
+ * Get the primary chat model (first Groq key, or first Gemini if no Groq).
  */
 export function getChatModel(): LanguageModel {
   const models = buildGroqModels();
-  return models.length > 0 ? models[0] : google('gemini-3.5-flash');
+  return models.length > 0 ? models[0] : buildGeminiModels()[0];
 }
 
-// Last-resort fallback — Gemini (only 20 RPD)
-export const geminiModel: LanguageModel = google('gemini-3.5-flash');
+/**
+ * Last-resort fallback chat model — first Gemini key. Lazy (function form) so
+ * CLI scripts that call dotenv before import still pick up the key.
+ */
+export function getGeminiModel(): LanguageModel {
+  return buildGeminiModels()[0];
+}
 
-// Evaluation judge model
-export const evalModel = google('gemini-3.5-flash');
+/**
+ * Evaluation judge model — first Gemini key. Lazy for the same reason.
+ */
+export function getEvalModel(): LanguageModel {
+  return buildGeminiModels()[0];
+}

@@ -1,6 +1,6 @@
 import { generateObject } from 'ai';
 import { z } from 'zod';
-import { evalModel } from '@/lib/ai/model';
+import { getEvalModel } from '@/lib/ai/model';
 
 /**
  * LLM-as-Judge
@@ -99,7 +99,7 @@ Score this response on relevance, factuality, and tool_usage (each 1-5). Provide
 
   try {
     const result = await generateObject({
-      model: evalModel,
+      model: getEvalModel(),
       schema: scoreSchema,
       system: JUDGE_SYSTEM_PROMPT,
       prompt: userPrompt,

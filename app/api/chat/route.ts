@@ -1,6 +1,6 @@
 import { streamText, isStepCount, convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, toUIMessageStream } from 'ai';
 import type { LanguageModel } from 'ai';
-import { getGroqFallbackModels, geminiModel } from '@/lib/ai/model';
+import { getGroqFallbackModels, getGeminiFallbackModels } from '@/lib/ai/model';
 import { getSystemPrompt } from '@/lib/ai/prompts';
 import { getAuthContext } from '@/lib/auth';
 import { requireCsrf } from '@/lib/csrf';
@@ -372,13 +372,16 @@ export async function POST(req: Request) {
 
     // 11. Build the model list (all Groq keys + Gemini as last resort)
     const groqModels = getGroqFallbackModels();
+    const geminiModels = getGeminiFallbackModels();
 
     // Get healthy key indices (circuit breaker skips exhausted keys)
     const healthyIndices = await getHealthyKeyIndices(groqModels.length);
-    // Build model list: healthy Groq keys first, then Gemini
+    // Build model list: healthy Groq keys first, then every Gemini key as
+    // last-resort fallback. Gemini keys use negative keyIndex (-1, -2, ...) so
+    // the Groq-only circuit breaker (keyIndex >= 0) skips them.
     const modelsToTry: { model: LanguageModel; keyIndex: number }[] = [
       ...healthyIndices.map((i) => ({ model: groqModels[i], keyIndex: i })),
-      { model: geminiModel, keyIndex: -1 }, // -1 = Gemini (no circuit breaker)
+      ...geminiModels.map((model, i) => ({ model, keyIndex: -(i + 1) })),
     ];
 
     // 12. Stream response with fallback logic
@@ -403,7 +406,7 @@ export async function POST(req: Request) {
           }
 
           const { model, keyIndex } = modelsToTry[idx];
-          const modelName = keyIndex >= 0 ? `groq_key_${keyIndex + 1}` : 'gemini';
+          const modelName = keyIndex >= 0 ? `groq_key_${keyIndex + 1}` : `gemini_key_${-keyIndex}`;
           const modelStep = trace.startStep('model_attempt', modelName);
 
           // Cap this attempt to whichever is smaller: the per-attempt timeout or
