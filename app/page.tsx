@@ -10,16 +10,28 @@ function HomeContent() {
   const router = useRouter();
 
   useEffect(() => {
-    // If Supabase redirected back with an OAuth error, send to login with a clean message
-    const error = searchParams.get('error');
-    if (error) {
-      router.replace('/login?error=session_expired');
-      return;
-    }
-
     const supabase = createClient();
+    const error = searchParams.get('error');
+
     supabase.auth.getUser().then(({ data }) => {
-      setUser(data.user ? { email: data.user.email || undefined } : null);
+      // If the user is actually signed in, ignore any leftover error params
+      // (OAuth flows can pass through with harmless params even on success)
+      if (data.user) {
+        setUser({ email: data.user.email || undefined });
+        // Clean the URL of any error params
+        if (error) {
+          window.history.replaceState({}, '', '/');
+        }
+        return;
+      }
+
+      // Not signed in AND there's a real error param → send to login
+      if (error) {
+        router.replace('/login?error=session_expired');
+        return;
+      }
+
+      setUser(null);
     });
   }, [searchParams, router]);
 

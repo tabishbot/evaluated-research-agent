@@ -5,11 +5,17 @@ import { NextResponse } from 'next/server';
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
+  const oauthError = searchParams.get('error');
   const rawNext = searchParams.get('next') ?? '/chat';
 
   // Sanitize redirect path — only allow relative paths starting with /
   // Prevents open redirect via //evil.com or javascript: URLs
   const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/chat';
+
+  // If Google/Supabase returned an error directly, send to login with a message
+  if (oauthError) {
+    return NextResponse.redirect(`${origin}/login?error=session_expired`);
+  }
 
   if (code) {
     const cookieStore = cookies();
