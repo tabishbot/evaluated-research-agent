@@ -1,10 +1,11 @@
 import { listExperiments, compareExperimentResults } from '@/lib/db/eval-results';
 
-export default async function ExperimentsPage({
-  searchParams,
-}: {
-  searchParams: { a?: string; b?: string };
-}) {
+export default async function ExperimentsPage(
+  props: {
+    searchParams: Promise<{ a?: string; b?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const experiments = await listExperiments();
   const experimentNames = experiments.map((e) => e.experimentName);
 

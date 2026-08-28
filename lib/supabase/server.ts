@@ -3,8 +3,9 @@ import { cookies } from 'next/headers';
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
-export function createServerSupabaseClient() {
-  const cookieStore = cookies();
+// Next 15: cookies() is async. These factories are now async and must be awaited.
+export async function createServerSupabaseClient() {
+  const cookieStore = await cookies();
 
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -30,8 +31,8 @@ export function createServerSupabaseClient() {
 }
 
 // Admin client with service role key (bypasses RLS)
-export function createAdminClient() {
-  const cookieStore = cookies();
+export async function createAdminClient() {
+  const cookieStore = await cookies();
 
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
