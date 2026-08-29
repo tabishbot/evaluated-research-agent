@@ -1,10 +1,10 @@
 # Project Completion — Evaluated AI Research Agent
 
-**Status:** ✅ Complete, live, and hardened
+**Status:** ✅ Complete, live, hardened, and closed
 **Live:** https://research-agent.tabishbot.com
 **Repo:** github.com/tabishbot/evaluated-research-agent (private)
-**Completed:** August 28, 2026
-**Final production commit:** `32c2fd8`
+**Completed:** August 28, 2026 · **Closed:** August 29, 2026
+**Final production commit:** `472fbb6`
 
 ---
 
@@ -100,9 +100,9 @@ All items below are implemented and verified:
 
 ---
 
-## 5. Final hardening & modernization pass (Aug 28, 2026)
+## 5. Final hardening & modernization pass (Aug 28–29, 2026)
 
-The last work session took the launched app to a fully modernized, zero-vulnerability state:
+The closing work sessions took the launched app to a fully modernized, zero-vulnerability state:
 
 1. **Verified Gemini multi-key rotation** in production; **fixed the eval judge** to rotate across
    all Gemini keys (previously died on the primary key's daily quota).
@@ -118,6 +118,24 @@ The last work session took the launched app to a fully modernized, zero-vulnerab
 7. **Branded error boundaries** — `error.tsx` + `global-error.tsx`.
 8. **`@supabase/ssr` 0.5 → 0.12** — auth-layer currency; **verified end-to-end on production**
    (sign-in, session persistence, Google OAuth, authed writes, sign-out, incognito).
+9. **Prompt-scoping fix** — closed an off-topic leak where a pasted non-tech URL (e.g. a shopping
+   product page) was web-searched and answered; added a topic gate that runs before any tool call
+   and an explicit "cannot open/fetch/visit URLs" rule. Confirmed live in a real user data export.
+10. **HackTricks AI-prompts review + transcript-injection guard** — reviewed the app against the
+    full prompt-attack catalog; the entire high-severity portion (RCE, code injection, indirect
+    web-content injection, LLMjacking, IDE-agent persistence) structurally does not apply (non-agentic
+    app, read-only tools, sandboxed calculator, no secrets in model context). Closed the one real gap:
+    guest client-supplied `messages[]` are now stripped to `user`/`assistant` roles so a fake
+    `system`/`tool` turn cannot be injected into the transcript. Runtime-verified.
+11. **GDPR export audit** — verified the data-export output contains no secrets/auth data and is
+    correctly scoped to the requesting user only (no cross-tenant leak).
+
+**Final security posture:** `npm audit` = 0 vulnerabilities; non-agentic design with no code/shell/
+file/URL-fetch capability and no secrets in model context; all runtime + build-time advisories cleared;
+prompt-injection defenses (input sanitization, strict topic scoping, transcript-role stripping) plus
+CSRF, RLS, per-user ownership checks, rate limiting, CSP, and sanitized error handling all in place and
+verified. A user cannot corrupt, crash, or breach the server, database, or other users via the chat box
+or browser dev tools — sensitive operations are all enforced server-side.
 
 ---
 
@@ -144,6 +162,11 @@ The last work session took the launched app to a fully modernized, zero-vulnerab
 - **Eval:** `npx tsx scripts/run-eval.ts --limit N --delay 30000`.
 
 ---
+
+---
+
+**Project formally closed on August 29, 2026.** Live, stable, zero known vulnerabilities, CI green,
+and verified in production. No outstanding work.
 
 *This project is a personal portfolio / demonstration build by Tabish Ali (tabishbot).
 Source is private; all dependencies are permissively licensed.*
