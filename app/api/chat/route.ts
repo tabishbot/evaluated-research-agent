@@ -52,6 +52,26 @@ function streamError(message: string): Response {
   return createUIMessageStreamResponse({ stream });
 }
 
+/**
+ * Harden client-supplied transcripts against transcript/JSON injection.
+ *
+ * The chat request body carries a `messages` array. For guests (and the rare
+ * authenticated fallback) this array is used to build the model context, so it
+ * is fully attacker-controllable. A client must NEVER be able to smuggle a fake
+ * `system`/`developer`/`tool` turn into the transcript and have the model treat
+ * it as a trusted instruction. This keeps only `user` and `assistant` roles —
+ * anything else (system, tool, or unknown) is dropped before the array reaches
+ * the model. (A forged `assistant` turn only fools the sender's own session, so
+ * it's allowed for multi-turn context; a forged `system` turn is not.)
+ */
+function sanitizeClientMessages<T>(messages: T[]): T[] {
+  if (!Array.isArray(messages)) return [];
+  return messages.filter((m) => {
+    const role = (m as { role?: unknown })?.role;
+    return role === 'user' || role === 'assistant';
+  });
+}
+
 export async function POST(req: Request) {
   const trace = new Trace();
 
@@ -282,12 +302,15 @@ export async function POST(req: Request) {
         contextMessages = formatted;
       } else {
         // Fallback: use client-provided messages (shouldn't happen normally)
-        const limitedMessages = messages.slice(-CONTEXT_WINDOW);
+        const limitedMessages = sanitizeClientMessages(messages).slice(-CONTEXT_WINDOW);
         contextMessages = await convertToModelMessages(limitedMessages);
       }
     } else {
-      // Guest or no conversation — just use client messages (in-memory only)
-      const limitedMessages = messages.slice(-CONTEXT_WINDOW);
+      // Guest or no conversation — just use client messages (in-memory only).
+      // These are fully client-controlled, so strip any non-user/assistant roles
+      // first — a client must never be able to inject a fake `system` (or tool)
+      // turn into the transcript. See sanitizeClientMessages.
+      const limitedMessages = sanitizeClientMessages(messages).slice(-CONTEXT_WINDOW);
       contextMessages = await convertToModelMessages(limitedMessages);
     }
 
