@@ -61,6 +61,7 @@ export const metadata: Metadata = {
     description:
       'An intelligent AI research assistant with web search, knowledge base, tool calling, and memory.',
     creator: '@tabishbot',
+    images: ['/opengraph.png'],
   },
   icons: {
     icon: '/favicon.ico',
