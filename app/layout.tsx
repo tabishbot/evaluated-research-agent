@@ -48,7 +48,7 @@ export const metadata: Metadata = {
       'An intelligent AI research assistant with web search, knowledge base, tool calling, and memory. Built by tabishbot.',
     images: [
       {
-        url: '/opengraph.jpg',
+        url: '/og-image.jpg',
         width: 1200,
         height: 630,
         type: 'image/jpeg',
@@ -62,7 +62,7 @@ export const metadata: Metadata = {
     description:
       'An intelligent AI research assistant with web search, knowledge base, tool calling, and memory.',
     creator: '@tabishbot',
-    images: ['/opengraph.jpg'],
+    images: ['/og-image.jpg'],
   },
   icons: {
     icon: '/favicon.ico',
