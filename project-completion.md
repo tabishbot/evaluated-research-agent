@@ -4,7 +4,7 @@
 **Live:** https://research-agent.tabishbot.com
 **Repo:** github.com/tabishbot/evaluated-research-agent (private)
 **Completed:** August 28, 2026 · **Closed:** August 29, 2026
-**Final production commit:** `472fbb6`
+**Final production commit:** `d48f20d`
 
 ---
 
@@ -160,6 +160,9 @@ or browser dev tools — sensitive operations are all enforced server-side.
 - **Env:** see `.env.example`. `NEXT_PUBLIC_*` vars must be type "Config" (not "Secret") on Vercel.
 - **Build constraints:** `.npmrc` with `legacy-peer-deps=true` is required.
 - **Eval:** `npx tsx scripts/run-eval.ts --limit N --delay 30000`.
+- **Social preview:** OG image at `public/og-image.jpg` (1200×630); `og:image` + `twitter:image` in
+  `app/layout.tsx`. Social platforms cache OG images by URL — changing the filename forces a
+  re-fetch; use LinkedIn Post Inspector / Facebook Sharing Debugger to refresh a cached preview.
 
 ---
 
