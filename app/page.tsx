@@ -108,7 +108,7 @@ function HomeContent() {
         <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
         <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
         <Link href="/accessibility" className="hover:text-foreground transition-colors">Accessibility</Link>
-        <span>Built by <a href="https://tabishbot.com" className="text-primary hover:underline">tabishbot</a></span>
+        <span>Built by <a href="https://tabishbot.com" className="text-primary hover:underline">Tabish Ali</a></span>
       </footer>
     </main>
   );

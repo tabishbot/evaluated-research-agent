@@ -148,8 +148,8 @@ export default function PrivacyPage() {
             <h2 className="text-lg font-semibold text-foreground mb-3">11. Contact</h2>
             <p>
               For questions about this policy, contact:{' '}
-              <a href="mailto:support@tabishbot.com" className="text-primary hover:underline">
-                support@tabishbot.com
+              <a href="mailto:hello@tabishbot.com" className="text-primary hover:underline">
+                hello@tabishbot.com
               </a>
             </p>
           </section>
